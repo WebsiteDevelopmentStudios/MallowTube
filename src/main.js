@@ -48,7 +48,7 @@ app.innerHTML = `
         <aside class="watch-sidebar"><h2>Up next</h2><div id="up-next"></div></aside>
       </div>
     </section>
-    <section class="content hidden" id="other-view"><div class="empty-state"><span>✦</span><h2 id="other-title">Coming soon</h2><p id="other-message">Sign in with Google to connect this section to your YouTube account.</p></div></section>
+    <section class="content hidden" id="other-view"><div class="empty-state"><span>✦</span><h2 id="other-title">Coming soon</h2><p id="other-message">Sign in with Google to connect this section to your YouTube account.</p><button id="import-history" class="primary-button hidden" type="button">Import YouTube watch history</button><input id="history-import-file" class="hidden" type="file" accept=".json,application/json"></div></section>
   </main>
 `;
 
@@ -68,6 +68,7 @@ let activeVideo = null;
 let searchTimer = null;
 let accountSubscriptions = [];
 let accountLikedVideos = [];
+let importedWatchHistory = JSON.parse(localStorage.getItem("mallowtube-watch-history") || "[]");
 
 function escapeHtml(value = "") {
   return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -256,6 +257,21 @@ async function signInWithGoogle() {
     if(googleProfile) buttons.forEach(button=>button.classList.add("hidden"));
   }
 }
+document.querySelector("#import-history").addEventListener("click",()=>document.querySelector("#history-import-file").click());
+document.querySelector("#history-import-file").addEventListener("change",async event=>{
+  const file=event.target.files?.[0]; if(!file)return;
+  try {
+    const rows=JSON.parse(await file.text());
+    if(!Array.isArray(rows))throw new Error("This does not look like a Google Takeout watch-history.json file.");
+    importedWatchHistory=rows.filter(row=>row.titleUrl&&row.title).map(row=>({title:String(row.title).replace(/^Watched /,""),url:row.titleUrl,time:row.time||"",channel:row.subtitles?.[0]?.name||"YouTube"}));
+    localStorage.setItem("mallowtube-watch-history",JSON.stringify(importedWatchHistory));
+    document.querySelector("#other-title").textContent="Watch history imported";
+    document.querySelector("#other-message").textContent="Imported "+importedWatchHistory.length+" watch-history entries from Google Takeout. This history is stored locally in MallowTube.";
+  } catch(error) {
+    document.querySelector("#other-title").textContent="Could not import history";
+    document.querySelector("#other-message").textContent=error.message;
+  }
+});
 for (const id of ["signin","signin-top"]) document.getElementById(id).addEventListener("click", signInWithGoogle);
 document.querySelector("#signout").addEventListener("click", async()=>{
   await invoke("google_sign_out").catch(()=>{});
