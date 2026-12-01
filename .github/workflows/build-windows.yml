@@ -7,6 +7,7 @@ on:
     paths:
       - "src/**"
       - "src-tauri/**"
+      - "layout-ui/**"
       - "package.json"
       - "package-lock.json"
       - "index.html"
@@ -32,15 +33,14 @@ jobs:
       - name: Generate application icons
         run: npx tauri icon src-tauri/icons/icon.svg --output src-tauri/icons
       - name: Build Windows app
-        run: npm run tauri build
+        run: npm run tauri build -- --bundles nsis
         env:
           VITE_YOUTUBE_API_KEY: ${{ secrets.VITE_YOUTUBE_API_KEY }}
-      - name: Upload installers
+      - name: Upload Windows EXE installer
         uses: actions/upload-artifact@v4
         with:
-          name: MallowTube-Windows-Installers
+          name: MallowTube-Windows-EXE
           path: |
             src-tauri/target/release/bundle/nsis/*.exe
-            src-tauri/target/release/bundle/msi/*.msi
           if-no-files-found: error
           retention-days: 14
