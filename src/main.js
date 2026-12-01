@@ -1,15 +1,14 @@
 import "./style.css";
 
 const app = document.querySelector("#app");
-const params = new URLSearchParams(window.location.search);
 const apiKey = import.meta.env.VITE_YOUTUBE_API_KEY || "";
 
 app.innerHTML = `
   <aside class="sidebar">
-    <div class="brand"><span class="brand-mark">m</span><span>MallowTube</span></div>
+    <div class="brand"><span class="brand-mark">▶</span><span>MallowTube</span></div>
     <nav>
       <button class="nav-item active" data-view="home"><span>⌂</span> Home</button>
-      <button class="nav-item" data-view="search"><span>⌕</span> Explore</button>
+      <button class="nav-item" data-view="search"><span>⌕</span> Search</button>
       <button class="nav-item" data-view="subscriptions"><span>▤</span> Subscriptions</button>
       <div class="nav-label">YOU</div>
       <button class="nav-item" data-view="history"><span>◷</span> History</button>
@@ -19,80 +18,185 @@ app.innerHTML = `
   </aside>
   <main class="main">
     <header class="topbar">
-      <div class="mobile-brand">mallowtube</div>
-      <form id="search-form" class="search"><input id="search-input" placeholder="Search YouTube" autocomplete="off"><button aria-label="Search">⌕</button></form>
-      <button id="signin-top" class="signin">Sign in with Google</button>
+      <button class="mobile-brand" data-view="home">MallowTube</button>
+      <form id="search-form" class="search" role="search">
+        <input id="search-input" placeholder="Search" autocomplete="off" aria-label="Search YouTube">
+        <button aria-label="Search">⌕</button>
+        <div id="search-suggestions" class="search-suggestions hidden"></div>
+      </form>
+      <button id="signin-top" class="signin">Sign in</button>
     </header>
-    <section class="content">
-      <div class="welcome"><div><p class="eyebrow">YOUR VIDEO SPACE</p><h1>Good videos.<br><span>Less clutter.</span></h1><p class="subhead">A calmer way to explore YouTube.</p></div><div class="welcome-art">m<span>✦</span></div></div>
-      <div class="section-heading"><div><h2 id="section-title">Explore videos</h2><p id="section-subtitle">Search YouTube to find something to watch.</p></div><span class="official">OFFICIAL YOUTUBE PLAYER</span></div>
-      <div id="results" class="results empty"><div class="empty-icon">⌕</div><h3>What are you in the mood for?</h3><p>Search for creators, topics, music, tutorials and more.</p></div>
-      <section id="player-section" class="player-section hidden">
-        <div class="player-wrap"><iframe id="player" title="YouTube video player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-        <div class="player-caption"><h2 id="now-title"></h2><a id="open-youtube" target="_blank" rel="noreferrer">Open on YouTube ↗</a></div>
-      </section>
+    <section class="content" id="home-view">
+      <div class="section-heading home-heading"><div><p class="eyebrow">WELCOME BACK</p><h1>What's worth watching?</h1></div><span class="official">POWERED BY YOUTUBE</span></div>
+      <div id="home-feed" class="home-feed"><div class="loading-state">Loading videos for you…</div></div>
     </section>
+    <section class="content hidden" id="search-view">
+      <div class="search-page-intro"><p class="eyebrow">FIND YOUR NEXT FAVORITE</p><h1>Search YouTube</h1><p>Creators, music, gaming, tutorials and everything in between.</p></div>
+      <div id="search-results" class="search-results"><div class="empty-state"><span>⌕</span><h2>What are you looking for?</h2><p>Type something in the search bar above to get started.</p></div></div>
+    </section>
+    <section class="content hidden" id="video-view">
+      <button id="back-to-results" class="back-button">← Back to videos</button>
+      <div class="watch-layout">
+        <div class="watch-primary">
+          <div class="player-wrap"><iframe id="player" title="YouTube video player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+          <div class="player-caption"><div><h1 id="now-title"></h1><p id="now-channel"></p></div><a id="open-youtube" target="_blank" rel="noreferrer">Watch on YouTube ↗</a></div>
+          <div class="watch-actions"><button id="copy-video">↗ Share</button><button id="copy-video-link">▣ Copy link</button></div>
+        </div>
+        <aside class="watch-sidebar"><h2>Up next</h2><div id="up-next"></div></aside>
+      </div>
+    </section>
+    <section class="content hidden" id="other-view"><div class="empty-state"><span>✦</span><h2 id="other-title">Coming soon</h2><p id="other-message">Sign in with Google to connect this section to your YouTube account.</p></div></section>
   </main>
 `;
 
-const results = document.querySelector("#results");
-const playerSection = document.querySelector("#player-section");
+const homeView = document.querySelector("#home-view");
+const searchView = document.querySelector("#search-view");
+const videoView = document.querySelector("#video-view");
+const otherView = document.querySelector("#other-view");
+const searchInput = document.querySelector("#search-input");
+const suggestions = document.querySelector("#search-suggestions");
+const searchResults = document.querySelector("#search-results");
 const player = document.querySelector("#player");
+let currentVideos = [];
+let previousView = "home";
+let activeVideo = null;
+let searchTimer = null;
 
-function showMessage(title, message) {
-  results.className = "results empty";
-  results.innerHTML = `<div class="empty-icon">✦</div><h3>${title}</h3><p>${message}</p>`;
-}
-function playVideo(video) {
-  player.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.id)}?autoplay=1&rel=0`;
-  document.querySelector("#now-title").textContent = video.title;
-  document.querySelector("#open-youtube").href = `https://www.youtube.com/watch?v=${encodeURIComponent(video.id)}`;
-  playerSection.classList.remove("hidden");
-  playerSection.scrollIntoView({behavior:"smooth", block:"start"});
-}
-function renderVideos(items) {
-  results.className = "results";
-  results.innerHTML = items.map(item => {
-    const video = item.id?.videoId ? {id:item.id.videoId,title:item.snippet.title,channel:item.snippet.channelTitle,thumb:item.snippet.thumbnails.medium?.url || item.snippet.thumbnails.default.url,date:item.snippet.publishedAt} : item;
-    return `<button class="video-card" data-video="${encodeURIComponent(JSON.stringify(video))}">
-      <div class="thumbnail"><img src="${video.thumb}" alt=""><span class="play">▶</span></div>
-      <div class="video-meta"><div class="channel-avatar">${(video.channel || "Y").slice(0,1).toUpperCase()}</div><div><h3>${escapeHtml(video.title)}</h3><p>${escapeHtml(video.channel || "")}</p><small>${video.date ? new Date(video.date).toLocaleDateString() : ""}</small></div></div>
-    </button>`;
-  }).join("");
-  results.querySelectorAll(".video-card").forEach(card => card.addEventListener("click", () => playVideo(JSON.parse(decodeURIComponent(card.dataset.video)))));
-}
-function escapeHtml(value="") {
+function escapeHtml(value = "") {
   return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
-document.querySelector("#search-form").addEventListener("submit", async event => {
-  event.preventDefault();
-  const query = document.querySelector("#search-input").value.trim();
-  if (!query) return;
-  document.querySelector("#section-title").textContent = `Results for “${query}”`;
-  document.querySelector("#section-subtitle").textContent = "Searching YouTube…";
-  if (!apiKey) {
-    showMessage("Search is almost ready", "Add a YouTube Data API v3 key as VITE_YOUTUBE_API_KEY in your local .env file to enable search. The official player can still play videos once a video ID is provided.");
-    document.querySelector("#section-subtitle").textContent = "API key required";
-    return;
-  }
+function setView(view) {
+  [homeView, searchView, videoView, otherView].forEach(section => section.classList.add("hidden"));
+  const target = ({home:homeView,search:searchView,video:videoView,other:otherView})[view];
+  target?.classList.remove("hidden");
+  document.querySelectorAll("[data-view]").forEach(button => button.classList.toggle("active", button.dataset.view === view));
+  suggestions.classList.add("hidden");
+  if (view === "search") setTimeout(() => searchInput.focus(), 30);
+}
+function normalizeVideo(item) {
+  const id = typeof item.id === "string" ? item.id : item.id?.videoId;
+  return {id,title:item.snippet?.title || "Untitled video",channel:item.snippet?.channelTitle || "YouTube creator",thumb:item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.high?.url || item.snippet?.thumbnails?.default?.url || "",date:item.snippet?.publishedAt || ""};
+}
+function videoCard(video, compact = false) {
+  return `<button class="video-card ${compact ? "compact" : ""}" data-video-id="${escapeHtml(video.id)}">
+    <div class="thumbnail"><img src="${escapeHtml(video.thumb)}" alt="" loading="lazy"><span class="play">▶</span><span class="card-duration">▶</span></div>
+    <div class="video-meta"><div class="channel-avatar">${escapeHtml((video.channel || "Y").slice(0,1).toUpperCase())}</div><div><h3>${escapeHtml(video.title)}</h3><p>${escapeHtml(video.channel)}</p><small>${video.date ? new Date(video.date).toLocaleDateString() : "YouTube"}</small></div></div>
+  </button>`;
+}
+function wireCards(container) {
+  container.querySelectorAll("[data-video-id]").forEach(card => card.addEventListener("click", () => {
+    const video = currentVideos.find(item => item.id === card.dataset.videoId);
+    if (video) playVideo(video);
+  }));
+}
+function renderShelf(title, videos, subtitle = "") {
+  if (!videos.length) return "";
+  return `<section class="shelf"><div class="shelf-heading"><div><h2>${title}</h2>${subtitle ? `<p>${subtitle}</p>` : ""}</div><span class="shelf-arrow">›</span></div><div class="shelf-row">${videos.map(v => videoCard(v)).join("")}</div></section>`;
+}
+async function youtubeRequest(endpoint, params) {
+  if (!apiKey) throw new Error("Your YouTube Data API key is not configured in this build.");
+  const url = new URL(`https://www.googleapis.com/youtube/v3/${endpoint}`);
+  url.search = new URLSearchParams({...params,key:apiKey});
+  const response = await fetch(url);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error?.message || "YouTube request failed");
+  return data;
+}
+async function loadHome() {
+  const feed = document.querySelector("#home-feed");
   try {
-    const url = new URL("https://www.googleapis.com/youtube/v3/search");
-    url.search = new URLSearchParams({part:"snippet",type:"video",maxResults:"24",q:query,key:apiKey});
-    const response = await fetch(url);
-    if (!response.ok) throw new Error((await response.json()).error?.message || "YouTube search failed");
-    const data = await response.json();
-    document.querySelector("#section-subtitle").textContent = `${data.pageInfo.totalResults.toLocaleString()} results from YouTube`;
-    renderVideos(data.items);
+    const data = await youtubeRequest("videos", {part:"snippet",chart:"mostPopular",regionCode:"US",maxResults:"48"});
+    currentVideos = data.items.map(normalizeVideo);
+    feed.innerHTML = [
+      renderShelf("Watch it again", currentVideos.slice(0,8), "Pick up where you left off"),
+      renderShelf("Picked for you", currentVideos.slice(8,20), "Recommended videos"),
+      renderShelf("Trending", currentVideos.slice(20,32), "Popular on YouTube right now"),
+      renderShelf("More to explore", currentVideos.slice(32,48))
+    ].join("");
+    wireCards(feed);
   } catch (error) {
-    showMessage("Couldn't load results", error.message);
+    feed.innerHTML = `<div class="empty-state"><span>▶</span><h2>Let's find something to watch</h2><p>${escapeHtml(error.message)} Search is available once the YouTube API key is configured.</p><button class="primary-button" data-open-search>Start searching</button></div>`;
+    feed.querySelector("[data-open-search]")?.addEventListener("click", () => setView("search"));
   }
+}
+function renderSearch(items, query) {
+  currentVideos = items.map(normalizeVideo);
+  searchResults.innerHTML = `<div class="search-result-heading"><h2>Results for “${escapeHtml(query)}”</h2><span>${items.length} videos</span></div><div class="results-grid">${currentVideos.map(v => videoCard(v)).join("")}</div>`;
+  wireCards(searchResults);
+}
+async function runSearch(query) {
+  if (!query.trim()) return;
+  setView("search");
+  searchResults.innerHTML = `<div class="loading-state">Searching YouTube for “${escapeHtml(query)}”…</div>`;
+  try {
+    const data = await youtubeRequest("search", {part:"snippet",type:"video",maxResults:"30",q:query});
+    renderSearch(data.items || [], query);
+  } catch (error) {
+    searchResults.innerHTML = `<div class="empty-state"><span>!</span><h2>Couldn't load results</h2><p>${escapeHtml(error.message)}</p></div>`;
+  }
+}
+function playVideo(video) {
+  previousView = searchView.classList.contains("hidden") ? "home" : "search";
+  activeVideo = video;
+  player.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.id)}?autoplay=1&rel=0`;
+  document.querySelector("#now-title").textContent = video.title;
+  document.querySelector("#now-channel").textContent = video.channel;
+  document.querySelector("#open-youtube").href = `https://www.youtube.com/watch?v=${encodeURIComponent(video.id)}`;
+  const upNext = currentVideos.filter(v => v.id !== video.id).slice(0,6);
+  document.querySelector("#up-next").innerHTML = upNext.map(v => videoCard(v,true)).join("");
+  setView("video");
+  wireCards(document.querySelector("#up-next"));
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+document.querySelector("#back-to-results").addEventListener("click", () => {
+  player.src = "";
+  setView(previousView);
+});
+document.querySelector("#search-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const query = searchInput.value.trim();
+  suggestions.classList.add("hidden");
+  if (query) runSearch(query);
+});
+searchInput.addEventListener("focus", () => {
+  suggestions.innerHTML = `<button type="button" data-suggestion="popular videos">⌕ <span>Popular videos</span></button><button type="button" data-suggestion="gaming">⌕ <span>Gaming</span></button><button type="button" data-suggestion="music">⌕ <span>Music</span></button>`;
+  suggestions.classList.remove("hidden");
+  suggestions.querySelectorAll("[data-suggestion]").forEach(button => button.addEventListener("click", () => {
+    searchInput.value = button.dataset.suggestion;
+    runSearch(searchInput.value);
+  }));
+});
+searchInput.addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  const query = searchInput.value.trim();
+  if (!query) return;
+  searchTimer = setTimeout(() => {
+    suggestions.innerHTML = `<button type="button" data-suggestion="${escapeHtml(query)}">⌕ <span>Search for “${escapeHtml(query)}”</span></button>`;
+    suggestions.classList.remove("hidden");
+    suggestions.querySelector("[data-suggestion]").addEventListener("click", () => runSearch(query));
+  }, 180);
+});
+document.addEventListener("click", event => {
+  if (!event.target.closest(".search")) suggestions.classList.add("hidden");
 });
 document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => {
-  document.querySelectorAll("[data-view]").forEach(item => item.classList.toggle("active", item === button));
   const view = button.dataset.view;
-  document.querySelector("#section-title").textContent = ({home:"Explore videos",search:"Search YouTube",subscriptions:"Subscriptions",history:"Watch history",playlists:"Your playlists"})[view];
-  showMessage(view === "home" ? "What are you in the mood for?" : "Google sign-in is coming next", view === "home" ? "Search YouTube to find something to watch." : "This section needs the Google OAuth setup and YouTube account permissions.");
+  if (view === "home" || view === "search") setView(view);
+  else {
+    document.querySelector("#other-title").textContent = ({subscriptions:"Your subscriptions",history:"Watch history",playlists:"Your playlists"})[view] || "Coming soon";
+    document.querySelector("#other-message").textContent = "Connect your Google account to bring your YouTube subscriptions, history and playlists into MallowTube.";
+    setView("other");
+  }
 }));
 for (const id of ["signin","signin-top"]) document.getElementById(id).addEventListener("click", () => {
-  showMessage("Google sign-in setup required", "To securely connect your account, the app needs its own Google OAuth desktop client ID and registered redirect flow. No password is collected by MallowTube.");
+  document.querySelector("#other-title").textContent = "Google sign-in setup required";
+  document.querySelector("#other-message").textContent = "MallowTube needs its Google OAuth desktop client and secure redirect flow before account sign-in can be enabled. Your Google password is never collected here.";
+  setView("other");
 });
+document.querySelector("#copy-video").addEventListener("click", async () => {
+  if (activeVideo) await navigator.clipboard.writeText(`https://www.youtube.com/watch?v=${activeVideo.id}`);
+});
+document.querySelector("#copy-video-link").addEventListener("click", async () => {
+  if (activeVideo) await navigator.clipboard.writeText(`https://www.youtube.com/watch?v=${activeVideo.id}`);
+});
+loadHome();
