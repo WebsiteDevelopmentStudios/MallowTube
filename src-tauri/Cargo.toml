@@ -1,0 +1,16 @@
+[package]
+name = "mallowtube"
+version = "0.1.0"
+description = "A clean desktop interface for YouTube"
+authors = ["WebsiteDevelopmentStudios"]
+edition = "2021"
+
+[lib]
+name = "mallowtube_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
