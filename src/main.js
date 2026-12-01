@@ -216,12 +216,13 @@ async function syncYouTubeAccount() {
       avatar:item.snippet?.thumbnails?.default?.url || ""
     }));
     const subscriptionList = document.querySelector("#subscription-list");
-    subscriptionList.innerHTML = accountSubscriptions.map(sub => `<button class="nav-item sub-item" data-view="subscriptions" title="${escapeHtml(sub.title)}"><img class="subscription-avatar" src="${escapeHtml(sub.avatar)}" alt="">${escapeHtml(sub.title)}</button>`).join("");
-    subscriptionList.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => {
-      document.querySelector("#other-title").textContent = "Your subscriptions";
-      document.querySelector("#other-message").textContent = accountSubscriptions.length ? "Imported " + accountSubscriptions.length + " subscribed channels from your YouTube account." : "No YouTube subscriptions were found on this account.";
-      setView("other");
-    }));
+    const renderSubscriptions = (showAll = false) => {
+      const visible = showAll ? accountSubscriptions : accountSubscriptions.slice(0, 5);
+      subscriptionList.innerHTML = visible.map(sub => `<button class="nav-item sub-item" data-channel-id="${escapeHtml(sub.id || "")}" data-channel-name="${escapeHtml(sub.title)}" title="${escapeHtml(sub.title)}"><img class="subscription-avatar" src="${escapeHtml(sub.avatar)}" alt="">${escapeHtml(sub.title)}</button>`).join("") + (accountSubscriptions.length > 5 ? `<button class="show-all-subs" type="button">${showAll ? "Show less" : "Show all"}</button>` : "");
+      subscriptionList.querySelectorAll("[data-channel-id]").forEach(button => button.addEventListener("click", () => loadChannel(button.dataset.channelId, button.dataset.channelName, false)));
+      subscriptionList.querySelector(".show-all-subs")?.addEventListener("click", () => renderSubscriptions(!showAll));
+    };
+    renderSubscriptions();
     accountLikedVideos = (likes.items || []).map(item => ({
       id:item.contentDetails?.videoId,
       title:item.snippet?.title || "Liked video",
