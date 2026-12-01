@@ -353,44 +353,86 @@ async function loadChannel(channelId,fallbackName="YouTube channel",knownChannel
   }catch(error){otherView.innerHTML='<div class="empty-state"><h2>Could not load channel</h2><p>'+escapeHtml(error.message)+'</p></div>';}
 }
 
-async function loadShorts() {
+let shortsPageToken = "";
+let shortsLoading = false;
+let shortsExhausted = false;
+let shortsObserver = null;
+let shortsPageObserver = null;
+let shortsSeenIds = new Set();
+
+function activateShort(card) {
+  document.querySelectorAll("#shorts-feed .short-card").forEach(item => {
+    if(item === card) return;
+    const slot=item.querySelector(".short-player-slot");
+    if(slot) slot.innerHTML="";
+    item.classList.remove("is-playing");
+  });
+  if(!card || card.classList.contains("is-playing")) return;
+  const video=currentShorts.find(v=>v.id===card.dataset.videoId);
+  if(!video)return;
+  const slot=card.querySelector(".short-player-slot");
+  if(!slot)return;
+  slot.innerHTML='<iframe title="YouTube Short" src="https://www.youtube-nocookie.com/embed/'+encodeURIComponent(video.id)+'?autoplay=1&mute=1&playsinline=1&controls=1&rel=0&vq=hd1080" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen loading="eager"></iframe>';
+  card.classList.add("is-playing");
+  watchedVideoIds.add(video.id);
+  localStorage.setItem("mallowtube-watched-ids",JSON.stringify([...watchedVideoIds].slice(-2000)));
+}
+let currentShorts = [];
+
+function observeShortCard(card) {
+  if(!shortsObserver) {
+    shortsObserver=new IntersectionObserver(entries=>{
+      const visible=entries.filter(e=>e.isIntersecting).sort((a,b)=>b.intersectionRatio-a.intersectionRatio);
+      if(visible.length && visible[0].intersectionRatio>=0.65) activateShort(visible[0].target);
+    },{root:document.querySelector("#shorts-feed"),threshold:[0.25,0.5,0.65,0.8]});
+  }
+  shortsObserver.observe(card);
+}
+async function loadShorts(reset=true) {
   const feed=document.querySelector("#shorts-feed");
-  feed.innerHTML='<div class="loading-state">Finding short videos…</div>';
+  if(shortsLoading || (shortsExhausted && !reset))return;
+  if(reset) {
+    shortsPageToken="";shortsExhausted=false;shortsSeenIds=new Set();currentShorts=[];
+    shortsObserver?.disconnect();shortsObserver=null;shortsPageObserver?.disconnect();shortsPageObserver=null;
+    feed.innerHTML='<div class="loading-state">Finding Shorts…</div>';
+  }
+  shortsLoading=true;
   try {
-    // Search the Shorts hashtag, then verify clip duration. The API short filter means under 4 minutes, not YouTube Shorts.
-    const data=await youtubeRequest("search",{part:"snippet",type:"video",order:"viewCount",maxResults:"50",q:"#shorts"});
-    const found=(data.items||[]).map(normalizeVideo).filter(v=>v.id);
-    const detailData=found.length ? await youtubeRequest("videos",{part:"contentDetails",id:found.map(v=>v.id).join(",")}) : {items:[]};
+    const params={part:"snippet",type:"video",order:"date",maxResults:"20",q:"#shorts"};
+    if(shortsPageToken)params.pageToken=shortsPageToken;
+    const data=await youtubeRequest("search",params);
+    shortsPageToken=data.nextPageToken||"";
+    if(!shortsPageToken)shortsExhausted=true;
+    const found=(data.items||[]).map(normalizeVideo).filter(v=>v.id&&!shortsSeenIds.has(v.id));
+    found.forEach(v=>shortsSeenIds.add(v.id));
+    const detailData=found.length?await youtubeRequest("videos",{part:"contentDetails",id:found.map(v=>v.id).join(",")}):{items:[]};
     const durationById=new Map((detailData.items||[]).map(item=>[item.id,item.contentDetails?.duration||""]));
     const durationSeconds=iso=>{const m=iso.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);return m?Number(m[1]||0)*3600+Number(m[2]||0)*60+Number(m[3]||0):Infinity;};
-    const videos=found.filter(v=>durationSeconds(durationById.get(v.id)||"")<=180);
-    await enrichChannels(videos);
-    currentVideos=videos;
-    feed.innerHTML=videos.map((v,i)=>'<article class="short-card" data-short-index="'+i+'" data-video-id="'+escapeHtml(v.id)+'"><button class="short-open" type="button" aria-label="Play '+escapeHtml(v.title)+'"><img src="'+escapeHtml(v.thumb)+'" alt="" loading="lazy"><span class="short-info"><strong>'+escapeHtml(v.title)+'</strong><small>'+escapeHtml(v.channel)+(v.subscribers ? " · "+escapeHtml(v.subscribers)+" subscribers" : "")+'</small></span></button><button class="short-down" type="button" aria-label="Scroll to next Short">↓</button></article>').join("");
-    feed.querySelectorAll(".short-open").forEach(button=>button.addEventListener("click",()=>{const card=button.closest(".short-card");const video=currentVideos[Number(card.dataset.shortIndex)];if(video)playVideo(video,{isShort:true});}));
-    feed.querySelectorAll(".short-down").forEach(button=>button.addEventListener("click",()=>scrollToNextShort(button.closest(".short-card"))));
+    const shorts=found.filter(v=>durationSeconds(durationById.get(v.id)||"")<=180);
+    await enrichChannels(shorts);
+    currentShorts.push(...shorts);
+    if(reset)feed.innerHTML="";
+    const html=shorts.map(v=>'<article class="short-card" data-video-id="'+escapeHtml(v.id)+'"><div class="short-poster"><img src="'+escapeHtml(v.thumb)+'" alt="" loading="lazy"><div class="short-overlay"><strong>'+escapeHtml(v.title)+'</strong><small>'+escapeHtml(v.channel)+'</small></div></div><div class="short-player-slot"></div></article>').join("");
+    const oldSentinel=feed.querySelector("#shorts-load-more");
+    oldSentinel?.remove();
+    feed.insertAdjacentHTML("beforeend",html);
+    feed.querySelectorAll(".short-card:not([data-observed])").forEach(card=>{card.dataset.observed="true";observeShortCard(card);});
+    if(!shortsExhausted) {
+      feed.insertAdjacentHTML("beforeend",'<div id="shorts-load-more" class="shorts-loading-more">Loading more Shorts…</div>');
+      const sentinel=feed.querySelector("#shorts-load-more");
+      if(!shortsPageObserver)shortsPageObserver=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting))loadShorts(false);},{root:feed,rootMargin:"900px 0px"});
+      shortsPageObserver.observe(sentinel);
+    } else if(!currentShorts.length)feed.innerHTML='<div class="empty-state"><h2>No Shorts found</h2><p>Try again later.</p></div>';
   } catch(error) {
-    feed.innerHTML='<div class="empty-state"><h2>Could not load Shorts</h2><p>'+escapeHtml(error.message)+'</p></div>';
-  }
+    if(reset)feed.innerHTML='<div class="empty-state"><h2>Could not load Shorts</h2><p>'+escapeHtml(error.message)+'</p></div>';
+    else feed.insertAdjacentHTML("beforeend",'<p class="shorts-loading-more">Could not load more Shorts. Scroll to retry.</p>');
+  } finally {shortsLoading=false;}
 }
 function scrollToNextShort(card) {
   const next=card?.nextElementSibling;
-  if(next) next.scrollIntoView({behavior:"smooth",block:"center"});
-  else document.querySelector("#shorts-feed")?.scrollTo({top:0,behavior:"smooth"});
+  if(next?.classList.contains("short-card"))next.scrollIntoView({behavior:"smooth",block:"start"});
 }
-document.querySelector("#shorts-next").remove();
-document.querySelector("#shorts-next")?.addEventListener("click",()=>{
-  const cards=[...document.querySelectorAll("#shorts-feed .short-card")];
-  const current=cards.find(card=>{const r=card.getBoundingClientRect();return r.top>=0&&r.top<window.innerHeight*0.7;})||cards[0];
-  if(current)scrollToNextShort(current);
-});
-document.addEventListener("keydown",event=>{
-  if(event.key!=="ArrowDown"||shortsView.classList.contains("hidden")||event.target.matches("input,textarea"))return;
-  event.preventDefault();
-  const cards=[...document.querySelectorAll("#shorts-feed .short-card")];
-  const current=cards.find(card=>{const r=card.getBoundingClientRect();return r.top>=-20&&r.top<window.innerHeight*0.7;})||cards[0];
-  if(current)scrollToNextShort(current);
-});
+
 async function restoreGoogleSession() {
   try {
     const saved = localStorage.getItem("mallowtube-google-profile");
