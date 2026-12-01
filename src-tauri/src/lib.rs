@@ -40,7 +40,11 @@ fn random_string(length: usize) -> String {
 fn open_browser(url: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        Command::new("cmd").args(["/C", "start", "", url]).spawn()
+        // Do not pass OAuth URLs through cmd.exe: its shell treats '&' in
+        // query strings as command separators and truncates the URL.
+        Command::new("rundll32.exe")
+            .args(["url.dll,FileProtocolHandler", url])
+            .spawn()
             .map_err(|e| format!("Could not open your browser: {e}"))?;
     }
     #[cfg(target_os = "macos")]
