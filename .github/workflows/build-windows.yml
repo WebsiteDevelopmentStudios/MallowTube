@@ -36,6 +36,7 @@ jobs:
         run: npm run tauri build -- --bundles nsis
         env:
           VITE_YOUTUBE_API_KEY: ${{ secrets.VITE_YOUTUBE_API_KEY }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       - name: Upload Windows EXE installer
         uses: actions/upload-artifact@v4
         with:
