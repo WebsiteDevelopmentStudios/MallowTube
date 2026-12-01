@@ -149,7 +149,7 @@ async function runSearch(query) {
   }
 }
 function playVideo(video) {
-  previousView = searchView.classList.contains("hidden") ? "home" : "search";
+  previousView = !shortsView.classList.contains("hidden") ? "shorts" : (!searchView.classList.contains("hidden") ? "search" : "home");
   activeVideo = video;
   player.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.id)}?autoplay=1&rel=0`;
   document.querySelector("#now-title").textContent = video.title;
@@ -298,8 +298,13 @@ async function loadShorts() {
   const feed=document.querySelector("#shorts-feed");
   feed.innerHTML='<div class="loading-state">Finding short videos…</div>';
   try {
-    const data=await youtubeRequest("search",{part:"snippet",type:"video",videoDuration:"short",order:"viewCount",maxResults:"30",q:"shorts"});
-    const videos=(data.items||[]).map(normalizeVideo);
+    // Search the Shorts hashtag, then verify clip duration. The API short filter means under 4 minutes, not YouTube Shorts.
+    const data=await youtubeRequest("search",{part:"snippet",type:"video",order:"viewCount",maxResults:"50",q:"#shorts"});
+    const found=(data.items||[]).map(normalizeVideo).filter(v=>v.id);
+    const detailData=found.length ? await youtubeRequest("videos",{part:"contentDetails",id:found.map(v=>v.id).join(",")}) : {items:[]};
+    const durationById=new Map((detailData.items||[]).map(item=>[item.id,item.contentDetails?.duration||""]));
+    const durationSeconds=iso=>{const m=iso.match(/PT(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+)S)?/);return m?Number(m[1]||0)*3600+Number(m[2]||0)*60+Number(m[3]||0):Infinity;};
+    const videos=found.filter(v=>durationSeconds(durationById.get(v.id)||"")<=180);
     await enrichChannels(videos);
     currentVideos=videos;
     feed.innerHTML=videos.map((v,i)=>'<article class="short-card" data-short-index="'+i+'" data-video-id="'+escapeHtml(v.id)+'"><button class="short-open" type="button" aria-label="Play '+escapeHtml(v.title)+'"><img src="'+escapeHtml(v.thumb)+'" alt="" loading="lazy"><span class="short-info"><strong>'+escapeHtml(v.title)+'</strong><small>'+escapeHtml(v.channel)+(v.subscribers ? " · "+escapeHtml(v.subscribers)+" subscribers" : "")+'</small></span></button><button class="short-down" type="button" aria-label="Scroll to next Short">↓</button></article>').join("");
