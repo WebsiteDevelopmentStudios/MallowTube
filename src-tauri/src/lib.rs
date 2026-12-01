@@ -136,7 +136,7 @@ fn google_sign_in() -> Result<GoogleProfile, String> {
     open_browser(auth_url.as_str())?;
     let code = callback_code(listener, &state)?;
     let client = Client::builder().timeout(Duration::from_secs(30)).build().map_err(|e| e.to_string())?;
-    let token: TokenResponse = client.post("https://oauth2.googleapis.com/token")
+    let token_response = client.post("https://oauth2.googleapis.com/token")
         .form(&[
             ("client_id", GOOGLE_CLIENT_ID),
             ("code", &code),
@@ -144,9 +144,14 @@ fn google_sign_in() -> Result<GoogleProfile, String> {
             ("grant_type", "authorization_code"),
             ("redirect_uri", &redirect_uri),
         ])
-        .send().map_err(|e| format!("Google token exchange failed: {e}"))?
-        .error_for_status().map_err(|e| format!("Google rejected the sign-in: {e}"))?
-        .json().map_err(|e| format!("Could not read Google token response: {e}"))?;
+        .send().map_err(|e| format!("Google token exchange failed: {e}"))?;
+    let token_status = token_response.status();
+    let token_body = token_response.text().map_err(|e| format!("Could not read Google's token response: {e}"))?;
+    if !token_status.is_success() {
+        return Err(format!("Google token exchange failed (HTTP {}): {}", token_status, token_body));
+    }
+    let token: TokenResponse = serde_json::from_str(&token_body)
+        .map_err(|e| format!("Could not read Google token response: {e}; response: {token_body}"))?;
 
     let user: serde_json::Value = client.get("https://openidconnect.googleapis.com/v1/userinfo")
         .bearer_auth(&token.access_token)
