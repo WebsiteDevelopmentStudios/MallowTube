@@ -2,11 +2,11 @@ import "./style.css";
 import { invoke } from "@tauri-apps/api/core";
 
 const app = document.querySelector("#app");
-const apiKey = import.meta.env.VITE_YOUTUBE_API_KEY || "";
+const apiKey = import.meta.env.VITE_YOUTUBE_API_KEY || "";\nconst MALLOW_ICON = new URL("../layout-ui/Mallowtubeicon.png", import.meta.url).href;\nconst HOME_BUTTON = new URL("../layout-ui/Home Button.png", import.meta.url).href;\nconst SHORTS_BUTTON = new URL("../layout-ui/shorts button.png", import.meta.url).href;
 
 app.innerHTML = `
   <aside class="sidebar">
-    <div class="brand"><span class="brand-mark">▶</span><span>MallowTube</span></div>
+    <div class="brand"><img class="brand-icon" src="${MALLOW_ICON}" alt="MallowTube"><span>YouTube</span></div>
     <nav>
       <button class="nav-item active" data-view="home"><span>⌂</span> Home</button>
       <button class="nav-item" data-view="search"><span>⌕</span> Search</button>
@@ -20,18 +20,15 @@ app.innerHTML = `
   </aside>
   <main class="main">
     <header class="topbar">
-      <button class="mobile-brand" data-view="home">MallowTube</button>
+      <button class="menu-button" aria-label="Menu">☰</button>
       <form id="search-form" class="search" role="search">
         <input id="search-input" placeholder="Search" autocomplete="off" aria-label="Search YouTube">
         <button aria-label="Search">⌕</button>
         <div id="search-suggestions" class="search-suggestions hidden"></div>
       </form>
-      <button id="signin-top" class="signin">Sign in</button>
+      <div class="top-actions"><button class="create-button">＋ Create</button><button class="bell-button" aria-label="Notifications">♧</button><button id="signin-top" class="profile-button">G</button></div>
     </header>
-    <section class="content" id="home-view">
-      <div class="section-heading home-heading"><div><p class="eyebrow">WELCOME BACK</p><h1>What's worth watching?</h1></div><span class="official">POWERED BY YOUTUBE</span></div>
-      <div id="home-feed" class="home-feed"><div class="loading-state">Loading videos for you…</div></div>
-    </section>
+    <section class="content home-content" id="home-view">\n<div class="topic-row"><button>＋ Custom feed</button><button class="selected">All</button><button>Gaming</button><button>Wardogs</button><button>Mods</button><button>Minecraft modding</button><button>Arma Reforger</button><button>Role-playing</button><button>Audio commentaries</button><button>Game engines</button><button>Music</button><button>Grand Theft Auto VI</button><button>Live</button></div>\n<div id="home-feed" class="home-feed"><div class="loading-state">Loading videos for you…</div></div>\n<section class="home-shorts"><h2><img src="${SHORTS_BUTTON}" alt=""> Shorts</h2><div id="home-shorts-feed" class="home-shorts-grid"></div></section>\n</section>
     <section class="content hidden" id="search-view">
       <div class="search-page-intro"><p class="eyebrow">FIND YOUR NEXT FAVORITE</p><h1>Search YouTube</h1><p>Creators, music, gaming, tutorials and everything in between.</p></div>
       <div id="search-results" class="search-results"><div class="empty-state"><span>⌕</span><h2>What are you looking for?</h2><p>Type something in the search bar above to get started.</p></div></div>
@@ -118,25 +115,7 @@ async function youtubeRequest(endpoint, params) {
   if (!response.ok) throw new Error(data.error?.message || "YouTube request failed");
   return data;
 }
-async function loadHome() {
-  const feed = document.querySelector("#home-feed");
-  try {
-    const data = await youtubeRequest("videos", {part:"snippet",chart:"mostPopular",regionCode:"US",maxResults:"48"});
-    currentVideos = data.items.map(normalizeVideo);
-    await enrichChannels(currentVideos);
-    feed.innerHTML = [
-      renderShelf("Watch it again", currentVideos.slice(0,8), "Pick up where you left off"),
-      renderShelf("Picked for you", currentVideos.slice(8,20), "Recommended videos"),
-      renderShelf("Trending", currentVideos.slice(20,32), "Popular on YouTube right now"),
-      renderShelf("More to explore", currentVideos.slice(32,48))
-    ].join("");
-    wireCards(feed);
-  } catch (error) {
-    feed.innerHTML = `<div class="empty-state"><span>▶</span><h2>Let's find something to watch</h2><p>${escapeHtml(error.message)} Search is available once the YouTube API key is configured.</p><button class="primary-button" data-open-search>Start searching</button></div>`;
-    feed.querySelector("[data-open-search]")?.addEventListener("click", () => setView("search"));
-  }
-}
-async function renderSearch(items, query) {
+async function loadHome() {\n const feed=document.querySelector("#home-feed");\n try {\n  const data=await youtubeRequest("videos",{part:"snippet",chart:"mostPopular",regionCode:"US",maxResults:"24"});\n  currentVideos=data.items.map(normalizeVideo); await enrichChannels(currentVideos);\n  feed.innerHTML='<div class="home-video-grid">' + currentVideos.slice(0,12).map(v=>videoCard(v)).join("") + '</div>'; wireCards(feed);\n  const sd=await youtubeRequest("search",{part:"snippet",type:"video",videoDuration:"short",order:"viewCount",maxResults:"6",q:"shorts"});\n  const shorts=(sd.items||[]).map(normalizeVideo); const sf=document.querySelector("#home-shorts-feed");\n  sf.innerHTML=shorts.map((v,i)=>'<button class="home-short-card" data-short-i="' + i + '" data-video-id="' + escapeHtml(v.id) + '"><img src="' + escapeHtml(v.thumb) + '" alt=""><span>' + escapeHtml(v.title) + '</span></button>').join("");\n  sf.querySelectorAll("[data-video-id]").forEach(card=>card.addEventListener("click",()=>{const v=shorts[Number(card.dataset.shortI)];if(v)playVideo(v);}));\n } catch(error) { feed.innerHTML='<div class="empty-state"><h2>Could not load YouTube videos</h2><p>'+escapeHtml(error.message)+'</p></div>'; }\n}async function renderSearch(items, query) {
   currentVideos = items.map(normalizeVideo);
   await enrichChannels(currentVideos);
   searchResults.innerHTML = `<div class="search-result-heading"><h2>Results for “${escapeHtml(query)}”</h2><span>${items.length} videos</span></div><div class="results-grid">${currentVideos.map(v => videoCard(v)).join("")}</div>`;
