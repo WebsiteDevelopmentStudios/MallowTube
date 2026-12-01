@@ -89,3 +89,16 @@ button{cursor:pointer}
 .mobile-brand{display:none}
 @media(max-width:1250px){.results-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.watch-layout{grid-template-columns:minmax(0,1fr) 230px}.watch-sidebar .thumbnail{width:100px}}
 @media(max-width:950px){.sidebar{width:190px}.main{margin-left:190px}.content{padding:25px 22px}.results-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.watch-layout{grid-template-columns:1fr}.watch-sidebar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.watch-sidebar h2{grid-column:1/-1}.watch-sidebar .video-card{display:block}.watch-sidebar .thumbnail{width:100%}.watch-sidebar .video-meta{padding-top:7px}}
+
+/* Creator identity, subscriber stats, and Shorts feed */
+.channel-avatar{overflow:hidden}
+.channel-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.shorts-feed{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:18px;align-items:start}
+.short-card{position:relative;aspect-ratio:9/16;max-height:480px;overflow:hidden;border:1px solid #632039;border-radius:13px;padding:0;background:#12080d;color:#fff;text-align:left;box-shadow:0 10px 30px #0007}
+.short-card>img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .25s}
+.short-card:hover>img{transform:scale(1.035)}
+.short-card:after{content:"";position:absolute;inset:35% 0 0;background:linear-gradient(transparent,#090509e8)}
+.short-play{position:absolute;z-index:1;left:50%;top:45%;transform:translate(-50%,-50%);width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:#e91549e8;color:#fff;box-shadow:0 0 25px #f20b3d66}
+.short-info{position:absolute;z-index:2;left:14px;right:14px;bottom:15px;display:grid;gap:7px}
+.short-info strong{font-size:12px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.short-info small{font-size:10px;color:#e9c7d1}
