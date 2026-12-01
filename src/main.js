@@ -10,6 +10,7 @@ app.innerHTML = `
       <button class="nav-item active" data-view="home"><span>⌂</span> Home</button>
       <button class="nav-item" data-view="search"><span>⌕</span> Search</button>
       <button class="nav-item" data-view="subscriptions"><span>▤</span> Subscriptions</button>
+      <button class="nav-item" data-view="shorts"><span>▶</span> Shorts</button>
       <div class="nav-label">YOU</div>
       <button class="nav-item" data-view="history"><span>◷</span> History</button>
       <button class="nav-item" data-view="playlists"><span>▣</span> Playlists</button>
@@ -34,6 +35,7 @@ app.innerHTML = `
       <div class="search-page-intro"><p class="eyebrow">FIND YOUR NEXT FAVORITE</p><h1>Search YouTube</h1><p>Creators, music, gaming, tutorials and everything in between.</p></div>
       <div id="search-results" class="search-results"><div class="empty-state"><span>⌕</span><h2>What are you looking for?</h2><p>Type something in the search bar above to get started.</p></div></div>
     </section>
+    <section class="content hidden" id="shorts-view"><div class="search-page-intro"><p class="eyebrow">QUICK WATCH</p><h1>Shorts</h1><p>A vertical quick-watch feed of short YouTube videos.</p></div><div id="shorts-feed" class="shorts-feed"><div class="loading-state">Loading Shorts…</div></div></section>
     <section class="content hidden" id="video-view">
       <button id="back-to-results" class="back-button">← Back to videos</button>
       <div class="watch-layout">
@@ -52,6 +54,7 @@ app.innerHTML = `
 const homeView = document.querySelector("#home-view");
 const searchView = document.querySelector("#search-view");
 const videoView = document.querySelector("#video-view");
+const shortsView = document.querySelector("#shorts-view");
 const otherView = document.querySelector("#other-view");
 const searchInput = document.querySelector("#search-input");
 const suggestions = document.querySelector("#search-suggestions");
@@ -66,8 +69,8 @@ function escapeHtml(value = "") {
   return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
 function setView(view) {
-  [homeView, searchView, videoView, otherView].forEach(section => section.classList.add("hidden"));
-  const target = ({home:homeView,search:searchView,video:videoView,other:otherView})[view];
+  [homeView, searchView, shortsView, videoView, otherView].forEach(section => section.classList.add("hidden"));
+  const target = ({home:homeView,search:searchView,shorts:shortsView,video:videoView,other:otherView})[view];
   target?.classList.remove("hidden");
   document.querySelectorAll("[data-view]").forEach(button => button.classList.toggle("active", button.dataset.view === view));
   suggestions.classList.add("hidden");
@@ -75,12 +78,12 @@ function setView(view) {
 }
 function normalizeVideo(item) {
   const id = typeof item.id === "string" ? item.id : item.id?.videoId;
-  return {id,title:item.snippet?.title || "Untitled video",channel:item.snippet?.channelTitle || "YouTube creator",thumb:item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.high?.url || item.snippet?.thumbnails?.default?.url || "",date:item.snippet?.publishedAt || ""};
+  return {id,title:item.snippet?.title || "Untitled video",channel:item.snippet?.channelTitle || "YouTube creator",channelId:item.snippet?.channelId || "",thumb:item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.high?.url || item.snippet?.thumbnails?.default?.url || "",date:item.snippet?.publishedAt || "",avatar:"",subscribers:""};
 }
 function videoCard(video, compact = false) {
   return `<button class="video-card ${compact ? "compact" : ""}" data-video-id="${escapeHtml(video.id)}">
     <div class="thumbnail"><img src="${escapeHtml(video.thumb)}" alt="" loading="lazy"><span class="play">▶</span><span class="card-duration">▶</span></div>
-    <div class="video-meta"><div class="channel-avatar">${escapeHtml((video.channel || "Y").slice(0,1).toUpperCase())}</div><div><h3>${escapeHtml(video.title)}</h3><p>${escapeHtml(video.channel)}</p><small>${video.date ? new Date(video.date).toLocaleDateString() : "YouTube"}</small></div></div>
+    <div class="video-meta"><div class="channel-avatar">${video.avatar ? `<img src="${escapeHtml(video.avatar)}" alt="" loading="lazy">` : escapeHtml((video.channel || "Y").slice(0,1).toUpperCase())}</div><div><h3>${escapeHtml(video.title)}</h3><p>${escapeHtml(video.channel)}</p><small>${video.subscribers ? `${escapeHtml(video.subscribers)} subscribers · ` : ""}${video.date ? new Date(video.date).toLocaleDateString() : "YouTube"}</small></div></div>
   </button>`;
 }
 function wireCards(container) {
@@ -88,6 +91,13 @@ function wireCards(container) {
     const video = currentVideos.find(item => item.id === card.dataset.videoId);
     if (video) playVideo(video);
   }));
+}
+function compactCount(value) { const n=Number(value); if (!Number.isFinite(n)) return ""; if(n>=1e9)return (n/1e9).toFixed(1).replace(/\.0$/,"")+"B"; if(n>=1e6)return (n/1e6).toFixed(1).replace(/\.0$/,"")+"M"; if(n>=1e3)return (n/1e3).toFixed(1).replace(/\.0$/,"")+"K"; return String(n); }
+async function enrichChannels(videos) {
+  const ids=[...new Set(videos.map(v=>v.channelId).filter(Boolean))].slice(0,50);
+  if(!ids.length)return videos;
+  try { const data=await youtubeRequest("channels",{part:"snippet,statistics",id:ids.join(",")}); const byId=new Map((data.items||[]).map(ch=>[ch.id,{avatar:ch.snippet?.thumbnails?.default?.url||"",subscribers:ch.statistics?.hiddenSubscriberCount?"":compactCount(ch.statistics?.subscriberCount)}])); videos.forEach(v=>Object.assign(v,byId.get(v.channelId)||{})); } catch(error) { console.warn("Channel details unavailable",error); }
+  return videos;
 }
 function renderShelf(title, videos, subtitle = "") {
   if (!videos.length) return "";
@@ -107,6 +117,7 @@ async function loadHome() {
   try {
     const data = await youtubeRequest("videos", {part:"snippet",chart:"mostPopular",regionCode:"US",maxResults:"48"});
     currentVideos = data.items.map(normalizeVideo);
+    await enrichChannels(currentVideos);
     feed.innerHTML = [
       renderShelf("Watch it again", currentVideos.slice(0,8), "Pick up where you left off"),
       renderShelf("Picked for you", currentVideos.slice(8,20), "Recommended videos"),
@@ -121,6 +132,7 @@ async function loadHome() {
 }
 function renderSearch(items, query) {
   currentVideos = items.map(normalizeVideo);
+  await enrichChannels(currentVideos);
   searchResults.innerHTML = `<div class="search-result-heading"><h2>Results for “${escapeHtml(query)}”</h2><span>${items.length} videos</span></div><div class="results-grid">${currentVideos.map(v => videoCard(v)).join("")}</div>`;
   wireCards(searchResults);
 }
@@ -181,7 +193,7 @@ document.addEventListener("click", event => {
 });
 document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => {
   const view = button.dataset.view;
-  if (view === "home" || view === "search") setView(view);
+  if (view === "home" || view === "search" || view === "shorts") { setView(view); if (view === "shorts") loadShorts(); }
   else {
     document.querySelector("#other-title").textContent = ({subscriptions:"Your subscriptions",history:"Watch history",playlists:"Your playlists"})[view] || "Coming soon";
     document.querySelector("#other-message").textContent = "Connect your Google account to bring your YouTube subscriptions, history and playlists into MallowTube.";
@@ -189,8 +201,8 @@ document.querySelectorAll("[data-view]").forEach(button => button.addEventListen
   }
 }));
 for (const id of ["signin","signin-top"]) document.getElementById(id).addEventListener("click", () => {
-  document.querySelector("#other-title").textContent = "Google sign-in setup required";
-  document.querySelector("#other-message").textContent = "MallowTube needs its Google OAuth desktop client and secure redirect flow before account sign-in can be enabled. Your Google password is never collected here.";
+  document.querySelector("#other-title").textContent = "Google sign-in setup";
+  document.querySelector("#other-message").textContent = "The account sign-in flow is next. We need a Google OAuth Client ID (Desktop app type) to finish secure browser-based PKCE login. Never share a client secret or your Google password.";
   setView("other");
 });
 document.querySelector("#copy-video").addEventListener("click", async () => {
@@ -199,4 +211,9 @@ document.querySelector("#copy-video").addEventListener("click", async () => {
 document.querySelector("#copy-video-link").addEventListener("click", async () => {
   if (activeVideo) await navigator.clipboard.writeText(`https://www.youtube.com/watch?v=${activeVideo.id}`);
 });
+async function loadShorts() {
+  const feed=document.querySelector("#shorts-feed"); feed.innerHTML='<div class="loading-state">Finding short videos…</div>';
+  try { const data=await youtubeRequest("search",{part:"snippet",type:"video",videoDuration:"short",order:"viewCount",maxResults:"30",q:""}); const videos=(data.items||[]).map(normalizeVideo); await enrichChannels(videos); currentVideos=videos; feed.innerHTML=videos.map(v=>'<button class="short-card" data-video-id="'+escapeHtml(v.id)+'"><img src="'+escapeHtml(v.thumb)+'" alt="" loading="lazy"><span class="short-play">▶</span><span class="short-info"><strong>'+escapeHtml(v.title)+'</strong><small>'+escapeHtml(v.channel)+(v.subscribers ? " · "+escapeHtml(v.subscribers)+" subscribers" : "")+'</small></span></button>').join(""); wireCards(feed); }
+  catch(error) { feed.innerHTML='<div class="empty-state"><h2>Couldn\'t load Shorts</h2><p>'+escapeHtml(error.message)+'</p></div>'; }
+}
 loadHome();
