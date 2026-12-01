@@ -303,7 +303,7 @@ async function loadShorts() {
     const found=(data.items||[]).map(normalizeVideo).filter(v=>v.id);
     const detailData=found.length ? await youtubeRequest("videos",{part:"contentDetails",id:found.map(v=>v.id).join(",")}) : {items:[]};
     const durationById=new Map((detailData.items||[]).map(item=>[item.id,item.contentDetails?.duration||""]));
-    const durationSeconds=iso=>{const m=iso.match(/PT(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+)S)?/);return m?Number(m[1]||0)*3600+Number(m[2]||0)*60+Number(m[3]||0):Infinity;};
+    const durationSeconds=iso=>{const m=iso.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);return m?Number(m[1]||0)*3600+Number(m[2]||0)*60+Number(m[3]||0):Infinity;};
     const videos=found.filter(v=>durationSeconds(durationById.get(v.id)||"")<=180);
     await enrichChannels(videos);
     currentVideos=videos;
