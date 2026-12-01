@@ -104,3 +104,19 @@ button{cursor:pointer}
 .short-info small{font-size:10px;color:#e9c7d1}
 
 .sidebar-bottom .account-copy{min-width:0;flex:1}.sidebar-bottom .account-copy strong,.sidebar-bottom .account-copy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:125px}.account-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}.signin:disabled,.signin-small:disabled{opacity:.55;cursor:wait}
+
+
+/* Shorts use vertical next-item navigation rather than a play overlay. */
+.shorts-heading{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.shorts-feed{display:flex;flex-direction:column;align-items:center;gap:24px;max-height:calc(100vh - 210px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#85203f #160a10;scroll-snap-type:y mandatory;padding:4px 10px 30px}
+.short-card{display:block;position:relative;flex:0 0 auto;width:min( min( min(360px, 100%), 100%), 360px);height:min(640px,calc(100vh - 240px));min-height:390px;max-height:640px;scroll-snap-align:start;overflow:hidden;border:1px solid #632039;border-radius:16px;padding:0;background:#12080d;color:#fff;box-shadow:0 10px 30px #0007}
+.short-open{display:block;position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:transparent;color:inherit;text-align:left}
+.short-open>img{width:100%;height:100%;object-fit:cover;display:block}
+.short-open:after{content:"";position:absolute;inset:35% 0 0;background:linear-gradient(transparent,#090509e8);pointer-events:none}
+.short-info{position:absolute;z-index:2;left:16px;right:16px;bottom:20px;display:grid;gap:7px}
+.short-info strong{font-size:14px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.short-info small{font-size:11px;color:#e9c7d1}
+.short-down{position:absolute;z-index:4;right:13px;bottom:82px;width:43px;height:43px;border:1px solid #ff8ba5;border-radius:50%;background:#d80d43ed;color:#fff;font-size:24px;box-shadow:0 4px 20px #0008}
+.short-down:hover,.shorts-next:hover{background:#ff2858;transform:translateY(1px)}
+.shorts-next{width:44px;height:44px;flex:none;border:1px solid #ff6385;border-radius:50%;background:#a9002b;color:#fff;font-size:26px}
+@media(max-width:800px){.short-card{width:min(100%,360px)}.shorts-feed{max-height:calc(100vh - 190px)}}
