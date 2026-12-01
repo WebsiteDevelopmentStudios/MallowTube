@@ -208,10 +208,12 @@ document.querySelectorAll("[data-view]").forEach(button => button.addEventListen
 }));
 async function syncYouTubeAccount() {
   try {
-    const [subs, likes] = await Promise.all([
+    const [subsResult, likesResult] = await Promise.allSettled([
       youtubeRequest("subscriptions", {part:"snippet",mine:"true",maxResults:"50",order:"alphabetical"}),
       youtubeRequest("playlistItems", {part:"snippet,contentDetails",playlistId:"LL",maxResults:"50"})
     ]);
+    const subs = subsResult.status === "fulfilled" ? subsResult.value : {items:[]};
+    const likes = likesResult.status === "fulfilled" ? likesResult.value : {items:[]};
     accountSubscriptions = (subs.items || []).map(item => ({
       id:item.snippet?.resourceId?.channelId,
       title:item.snippet?.title || "Subscribed channel",
