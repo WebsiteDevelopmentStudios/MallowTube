@@ -130,7 +130,7 @@ async function loadHome() {
     feed.querySelector("[data-open-search]")?.addEventListener("click", () => setView("search"));
   }
 }
-function renderSearch(items, query) {
+async function renderSearch(items, query) {
   currentVideos = items.map(normalizeVideo);
   await enrichChannels(currentVideos);
   searchResults.innerHTML = `<div class="search-result-heading"><h2>Results for “${escapeHtml(query)}”</h2><span>${items.length} videos</span></div><div class="results-grid">${currentVideos.map(v => videoCard(v)).join("")}</div>`;
@@ -142,7 +142,7 @@ async function runSearch(query) {
   searchResults.innerHTML = `<div class="loading-state">Searching YouTube for “${escapeHtml(query)}”…</div>`;
   try {
     const data = await youtubeRequest("search", {part:"snippet",type:"video",maxResults:"30",q:query});
-    renderSearch(data.items || [], query);
+    await renderSearch(data.items || [], query);
   } catch (error) {
     searchResults.innerHTML = `<div class="empty-state"><span>!</span><h2>Couldn't load results</h2><p>${escapeHtml(error.message)}</p></div>`;
   }
