@@ -186,3 +186,21 @@ body{background:#0f0f0f;color:#f1f1f1;min-width:760px}
 #subscription-list{display:flex;flex-direction:column;gap:2px}
 .subscription-avatar{width:22px;height:22px;border-radius:50%;object-fit:cover;flex:none}
 .sub-item{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.show-all-subs{border:0;background:transparent;color:#aaa;text-align:left;padding:9px 12px 9px 52px;font-size:12px;cursor:pointer}
+.show-all-subs:hover{color:#fff}
+#account-avatar,#account-name{cursor:pointer}
+#account-name:hover{text-decoration:underline}
+.channel-page{padding:18px 0}
+.channel-banner{display:flex;align-items:center;gap:22px;padding:22px 0 28px;border-bottom:1px solid #303030}
+.channel-banner>img{width:112px;height:112px;border-radius:50%;object-fit:cover;background:#272727}
+.channel-banner h1{font-size:25px;margin:0 0 8px}
+.channel-banner p{font-size:12px;line-height:1.6;color:#aaa;margin:4px 0;max-width:850px}
+.channel-tabs{display:flex;gap:28px;border-bottom:1px solid #303030;margin-bottom:22px}
+.channel-tabs button{background:none;border:0;border-bottom:2px solid transparent;color:#aaa;padding:15px 4px;font-size:13px;cursor:pointer}
+.channel-tabs button.selected{color:#fff;border-color:#fff}
+.channel-video-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px 16px}
+.channel-note{color:#aaa;font-size:13px;padding:25px 4px;line-height:1.7}
+.player-wrap.short-player{width:min(100%,480px);aspect-ratio:9/16;margin:0 auto}
+@media(max-width:1100px){.channel-video-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:800px){.channel-banner{align-items:flex-start}.channel-banner>img{width:76px;height:76px}.channel-video-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
