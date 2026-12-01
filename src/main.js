@@ -71,6 +71,7 @@ let searchTimer = null;
 let accountSubscriptions = [];
 let accountLikedVideos = [];
 let importedWatchHistory = JSON.parse(localStorage.getItem("mallowtube-watch-history") || "[]");
+let watchedVideoIds = new Set(JSON.parse(localStorage.getItem("mallowtube-watched-ids") || "[]"));
 
 function escapeHtml(value = "") {
   return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -104,7 +105,7 @@ function compactCount(value) { const n=Number(value); if (!Number.isFinite(n)) r
 async function enrichChannels(videos) {
   const ids=[...new Set(videos.map(v=>v.channelId).filter(Boolean))].slice(0,50);
   if(!ids.length)return videos;
-  try { const data=await youtubeRequest("channels",{part:"snippet,statistics",id:ids.join(",")}); const byId=new Map((data.items||[]).map(ch=>[ch.id,{avatar:ch.snippet?.thumbnails?.default?.url||"",subscribers:ch.statistics?.hiddenSubscriberCount?"":compactCount(ch.statistics?.subscriberCount)}])); videos.forEach(v=>Object.assign(v,byId.get(v.channelId)||{})); } catch(error) { console.warn("Channel details unavailable",error); }
+  try { const data=await youtubeRequest("channels",{part:"snippet,statistics",id:ids.join(",")}); const byId=new Map((data.items||[]).map(ch=>[ch.id,{avatar:ch.snippet?.thumbnails?.high?.url||ch.snippet?.thumbnails?.medium?.url||ch.snippet?.thumbnails?.default?.url||"",subscribers:ch.statistics?.hiddenSubscriberCount?"":compactCount(ch.statistics?.subscriberCount)}])); videos.forEach(v=>Object.assign(v,byId.get(v.channelId)||{})); } catch(error) { console.warn("Channel details unavailable",error); }
   return videos;
 }
 function renderShelf(title, videos, subtitle = "") {
@@ -152,6 +153,8 @@ async function runSearch(query) {
 function playVideo(video, options = {}) {
   previousView = !shortsView.classList.contains("hidden") ? "shorts" : (!searchView.classList.contains("hidden") ? "search" : "home");
   activeVideo = video;
+  watchedVideoIds.add(video.id);
+  localStorage.setItem("mallowtube-watched-ids", JSON.stringify([...watchedVideoIds].slice(-2000)));
   document.querySelector(".player-wrap")?.classList.toggle("short-player", Boolean(options.isShort));
   player.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.id)}?autoplay=1&rel=0&vq=hd1080&playsinline=1`;
   document.querySelector("#now-title").textContent = video.title;
@@ -214,7 +217,7 @@ async function syncYouTubeAccount() {
     accountSubscriptions = (subs.items || []).map(item => ({
       id:item.snippet?.resourceId?.channelId,
       title:item.snippet?.title || "Subscribed channel",
-      avatar:item.snippet?.thumbnails?.default?.url || ""
+      avatar:item.snippet?.thumbnails?.high?.url || item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url || ""
     }));
     const subscriptionList = document.querySelector("#subscription-list");
     const renderSubscriptions = (showAll = false) => {
@@ -246,10 +249,11 @@ async function signInWithGoogle() {
   setView("other");
   try {
     googleProfile=await invoke("google_sign_in");
+    localStorage.setItem("mallowtube-google-profile",JSON.stringify(googleProfile));
     document.querySelector("#account-name").textContent=googleProfile.name || "Google user";
     document.querySelector("#account-email").textContent=googleProfile.email || "Signed in";
     const avatar=document.querySelector("#account-avatar");
-    avatar.innerHTML=googleProfile.picture ? '<img src="'+escapeHtml(googleProfile.picture)+'" alt="Profile picture">' : "G";
+    avatar.innerHTML=googleProfile.picture ? '<img src="'+escapeHtml(googleProfile.picture)+'" alt="Profile picture" referrerpolicy="no-referrer" onerror="this.remove()">' : "G";
     document.querySelector("#signin").classList.add("hidden");
     document.querySelector("#signout").classList.remove("hidden");
     document.querySelector("#signin-top").textContent="●";
@@ -286,6 +290,7 @@ document.querySelector("#account-name").addEventListener("click", () => googlePr
 document.querySelector("#signout").addEventListener("click", async()=>{
   await invoke("google_sign_out").catch(()=>{});
   googleProfile=null;
+  localStorage.removeItem("mallowtube-google-profile");
   document.querySelector("#account-name").textContent="Not signed in";
   document.querySelector("#account-email").textContent="Google account";
   document.querySelector("#account-avatar").textContent="G";
