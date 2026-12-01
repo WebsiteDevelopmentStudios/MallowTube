@@ -119,6 +119,10 @@ function escapeHtml(value = "") {
 function setView(view) {
   if(view==="video") restoreFullPlayer();
   else if(activeVideo && player.src && player.parentElement===playerHome) showMiniPlayer();
+  if(view!=="shorts") {
+    document.querySelectorAll("#shorts-feed .short-player-slot").forEach(slot=>{slot.innerHTML="";});
+    document.querySelectorAll("#shorts-feed .short-card").forEach(card=>card.classList.remove("is-playing"));
+  }
   [homeView, searchView, shortsView, videoView, otherView].forEach(section => section.classList.add("hidden"));
   const target = ({home:homeView,search:searchView,shorts:shortsView,video:videoView,other:otherView})[view];
   target?.classList.remove("hidden");
