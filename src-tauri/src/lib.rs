@@ -114,6 +114,7 @@ fn callback_code(listener: TcpListener, expected_state: &str) -> Result<String, 
 #[derive(serde::Deserialize)]
 struct TokenResponse {
     access_token: String,
+    refresh_token: Option<String>,
 }
 
 #[tauri::command]
@@ -164,6 +165,12 @@ fn google_sign_in() -> Result<GoogleProfile, String> {
         .error_for_status().map_err(|e| format!("Google profile request failed: {e}"))?
         .json().map_err(|e| format!("Could not read your Google profile: {e}"))?;
 
+    if let Some(refresh_token) = token.refresh_token.as_deref() {
+        keyring::Entry::new("MallowTube", "google_refresh_token")
+            .map_err(|e| format!("Could not access Windows secure storage: {e}"))?
+            .set_password(refresh_token)
+            .map_err(|e| format!("Could not save sign-in securely: {e}"))?;
+    }
     *token_store().lock().map_err(|_| "Sign-in token storage is unavailable")? = Some(token.access_token);
     Ok(GoogleProfile {
         name: user["name"].as_str().unwrap_or("Google user").to_string(),
@@ -176,12 +183,26 @@ fn google_sign_in() -> Result<GoogleProfile, String> {
 #[tauri::command]
 fn google_sign_out() -> Result<(), String> {
     *token_store().lock().map_err(|_| "Sign-in token storage is unavailable")? = None;
+    if let Ok(entry) = keyring::Entry::new("MallowTube", "google_refresh_token") { let _ = entry.delete_credential(); }
     Ok(())
 }
 
 #[tauri::command]
 fn google_get_access_token() -> Result<Option<String>, String> {
-    Ok(token_store().lock().map_err(|_| "Sign-in token storage is unavailable")?.clone())
+    let mut store = token_store().lock().map_err(|_| "Sign-in token storage is unavailable")?;
+    if store.is_some() { return Ok(store.clone()); }
+    let entry = match keyring::Entry::new("MallowTube", "google_refresh_token") { Ok(entry) => entry, Err(_) => return Ok(None) };
+    let refresh_token = match entry.get_password() { Ok(token) => token, Err(_) => return Ok(None) };
+    let client = Client::builder().timeout(Duration::from_secs(30)).build().map_err(|e| e.to_string())?;
+    let response = client.post("https://oauth2.googleapis.com/token")
+        .form(&[("client_id", GOOGLE_CLIENT_ID), ("client_secret", GOOGLE_CLIENT_SECRET), ("refresh_token", refresh_token.as_str()), ("grant_type", "refresh_token")])
+        .send().map_err(|e| format!("Google token refresh failed: {e}"))?;
+    let status = response.status();
+    let body = response.text().map_err(|e| e.to_string())?;
+    if !status.is_success() { return Err(format!("Google token refresh failed (HTTP {}): {}", status, body)); }
+    let token: TokenResponse = serde_json::from_str(&body).map_err(|e| format!("Could not read refreshed token: {e}"))?;
+    *store = Some(token.access_token.clone());
+    Ok(Some(token.access_token))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
