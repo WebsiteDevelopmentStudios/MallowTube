@@ -45,7 +45,7 @@ app.innerHTML = `
         <div class="watch-primary">
           <div class="player-wrap"><iframe id="player" title="YouTube video player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
           <div class="player-caption"><div><h1 id="now-title"></h1><p id="now-channel"></p></div><a id="open-youtube" target="_blank" rel="noreferrer">Watch on YouTube ↗</a></div>
-          <div class="watch-actions"><button id="copy-video">↗ Share</button><button id="copy-video-link">▣ Copy link</button></div>
+          <div class="watch-actions"><button id="copy-video">↗ Share</button><button id="copy-video-link">▣ Copy link</button><button id="video-comments">▤ Comments</button></div>
         </div>
         <aside class="watch-sidebar"><h2>Up next</h2><div id="up-next"></div></aside>
       </div>
@@ -54,8 +54,48 @@ app.innerHTML = `
   </main>
 `;
 
+// Persistent mini-player and read-only comments panel.
+document.body.insertAdjacentHTML("beforeend", `
+  <aside id="mini-player" class="mini-player hidden" aria-label="Mini player">
+    <div class="mini-player-toolbar"><button id="mini-expand" title="Return to video">↗</button><button id="mini-close" title="Close player">×</button></div>
+    <div id="mini-player-host"></div><button id="mini-toggle" class="mini-toggle" title="Pause or play">Ⅱ</button>
+  </aside>
+  <section id="comments-panel" class="comments-panel hidden" role="dialog" aria-modal="true" aria-label="Comments">
+    <div class="comments-header"><h2 id="comments-title">Comments</h2><button id="comments-close" aria-label="Close comments">×</button></div>
+    <div id="comments-content" class="comments-content"><p>Loading comments…</p></div>
+  </section>`);
+const miniPlayer=document.querySelector("#mini-player");
+const miniHost=document.querySelector("#mini-player-host");
+const playerHome=document.querySelector(".player-wrap");
+const commentsPanel=document.querySelector("#comments-panel");
+function sendPlayerCommand(command) { player.contentWindow?.postMessage(JSON.stringify({event:"command",func:command,args:[]}),"*"); }
+function showMiniPlayer() { if(!activeVideo||!player.src)return; miniHost.appendChild(player);miniPlayer.classList.remove("hidden"); }
+function restoreFullPlayer() { if(player.parentElement!==playerHome)playerHome.appendChild(player);miniPlayer.classList.add("hidden"); }
+function closePlayer() { player.src="";activeVideo=null;miniPlayer.classList.add("hidden"); }
+async function showComments(video,kind="video") {
+ if(!video?.id)return;
+ document.querySelector("#comments-title").textContent="Comments";
+ document.querySelector("#comments-content").innerHTML='<p class="comments-loading">Loading comments…</p>';
+ commentsPanel.classList.remove("hidden");
+ try {
+  const data=await youtubeRequest("commentThreads",{part:"snippet,replies",videoId:video.id,order:"relevance",maxResults:"20"});
+  const rows=data.items||[];
+  document.querySelector("#comments-content").innerHTML=rows.length?rows.map(item=>{
+   const comment=item.snippet?.topLevelComment?.snippet||{}, replies=Number(item.snippet?.totalReplyCount||0);
+   return '<article class="comment-item"><div class="comment-avatar">'+(comment.authorProfileImageUrl?'<img src="'+escapeHtml(comment.authorProfileImageUrl)+'" alt="">':'●')+'</div><div><strong>'+escapeHtml(comment.authorDisplayName||"YouTube user")+'</strong><p>'+escapeHtml(comment.textDisplay||comment.textOriginal||"")+'</p><small>'+escapeHtml(comment.likeCount||0)+' likes'+(replies?' · '+replies+' replies':'')+'</small></div></article>';
+  }).join(""):'<p class="comments-empty">No public comments are available for this '+kind+'.</p>';
+ } catch(error) { document.querySelector("#comments-content").innerHTML='<p class="comments-empty">'+escapeHtml(error.message||"Comments could not be loaded. Comments may be disabled for this video.")+'</p>'; }
+}
+document.querySelector("#comments-close").addEventListener("click",()=>commentsPanel.classList.add("hidden"));
+document.querySelector("#mini-close").addEventListener("click",closePlayer);
+document.querySelector("#mini-expand").addEventListener("click",()=>{restoreFullPlayer();setView("video");});
+document.querySelector("#mini-toggle").addEventListener("click",()=>{
+ const button=document.querySelector("#mini-toggle"),paused=button.dataset.paused==="true";
+ sendPlayerCommand(paused?"playVideo":"pauseVideo");button.dataset.paused=String(!paused);button.textContent=paused?"Ⅱ":"▶";
+});
 const homeView = document.querySelector("#home-view");
 const searchView = document.querySelector("#search-view");
+document.querySelector("#home-feed").addEventListener("click",event=>{const card=event.target.closest("[data-video-id]");if(!card)return;const video=currentVideos.find(item=>item.id===card.dataset.videoId);if(video)playVideo(video);});
 const videoView = document.querySelector("#video-view");
 const shortsView = document.querySelector("#shorts-view");
 const otherView = document.querySelector("#other-view");
@@ -77,7 +117,8 @@ function escapeHtml(value = "") {
   return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
 function setView(view) {
-  if (view !== "video" && player.src) { player.src = ""; activeVideo = null; document.querySelector(".player-wrap")?.classList.remove("short-player"); }
+  if(view==="video") restoreFullPlayer();
+  else if(activeVideo && player.src && player.parentElement===playerHome) showMiniPlayer();
   [homeView, searchView, shortsView, videoView, otherView].forEach(section => section.classList.add("hidden"));
   const target = ({home:homeView,search:searchView,shorts:shortsView,video:videoView,other:otherView})[view];
   target?.classList.remove("hidden");
@@ -167,7 +208,7 @@ function playVideo(video, options = {}) {
   watchedVideoIds.add(video.id);
   localStorage.setItem("mallowtube-watched-ids", JSON.stringify([...watchedVideoIds].slice(-2000)));
   document.querySelector(".player-wrap")?.classList.toggle("short-player", Boolean(options.isShort));
-  player.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.id)}?autoplay=1&rel=0&vq=hd1080&playsinline=1`;
+  player.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.id)}?autoplay=1&rel=0&vq=hd1080&playsinline=1&enablejsapi=1`;
   document.querySelector("#now-title").textContent = video.title;
   document.querySelector("#now-channel").textContent = video.channel;
   document.querySelector("#open-youtube").href = `https://www.youtube.com/watch?v=${encodeURIComponent(video.id)}`;
@@ -178,7 +219,6 @@ function playVideo(video, options = {}) {
   window.scrollTo({top:0,behavior:"smooth"});
 }
 document.querySelector("#back-to-results").addEventListener("click", () => {
-  player.src = "";
   setView(previousView);
 });
 document.querySelector("#search-form").addEventListener("submit", event => {
@@ -208,6 +248,7 @@ searchInput.addEventListener("input", () => {
 document.addEventListener("click", event => {
   if (!event.target.closest(".search")) suggestions.classList.add("hidden");
 });
+document.querySelectorAll(".topic-row button").forEach(button=>button.addEventListener("click",()=>{document.querySelectorAll(".topic-row button").forEach(item=>item.classList.remove("selected"));button.classList.add("selected");const topic=button.textContent.trim().replace(/^＋\\s*/,"");if(topic==="All"||topic==="Custom feed"){loadHome();return;}runSearch(topic);}));
 document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => {
   const view = button.dataset.view;
   if (view === "home" || view === "search" || view === "shorts") { setView(view); if (view === "shorts") loadShorts(); }
@@ -317,6 +358,7 @@ document.querySelector("#copy-video").addEventListener("click", async () => {
 document.querySelector("#copy-video-link").addEventListener("click", async () => {
   if (activeVideo) await navigator.clipboard.writeText(`https://www.youtube.com/watch?v=${activeVideo.id}`);
 });
+document.querySelector("#video-comments").addEventListener("click",()=>showComments(activeVideo,"video"));
 async function loadOwnChannel() {
   try {
     const data=await youtubeRequest("channels",{part:"snippet,contentDetails,statistics",mine:"true",maxResults:"1"});
@@ -418,11 +460,12 @@ async function loadShorts(reset=true) {
     await enrichChannels(shorts);
     currentShorts.push(...shorts);
     if(reset)feed.innerHTML="";
-    const html=shorts.map(v=>'<article class="short-card" data-video-id="'+escapeHtml(v.id)+'"><div class="short-poster"><img src="'+escapeHtml(v.thumb)+'" alt="" loading="lazy"><div class="short-overlay"><strong>'+escapeHtml(v.title)+'</strong><small>'+escapeHtml(v.channel)+'</small></div></div><div class="short-player-slot"></div></article>').join("");
+    const html=shorts.map(v=>'<article class="short-card" data-video-id="'+escapeHtml(v.id)+'"><div class="short-poster"><img src="'+escapeHtml(v.thumb)+'" alt="" loading="lazy"><div class="short-overlay"><strong>'+escapeHtml(v.title)+'</strong><small>'+escapeHtml(v.channel)+'</small></div></div><div class="short-player-slot"></div><button class="short-comments" type="button" data-short-comments="${escapeHtml(v.id)}">▤ Comments</button></article>').join("");
     const oldSentinel=feed.querySelector("#shorts-load-more");
     oldSentinel?.remove();
     feed.insertAdjacentHTML("beforeend",html);
     feed.querySelectorAll(".short-card:not([data-observed])").forEach(card=>{card.dataset.observed="true";observeShortCard(card);});
+    feed.querySelectorAll("[data-short-comments]").forEach(button=>button.addEventListener("click",event=>{event.stopPropagation();const v=currentShorts.find(item=>item.id===button.dataset.shortComments);showComments(v,"Short");}));
     if(!shortsExhausted) {
       feed.insertAdjacentHTML("beforeend",'<div id="shorts-load-more" class="shorts-loading-more">Loading more Shorts…</div>');
       const sentinel=feed.querySelector("#shorts-load-more");
