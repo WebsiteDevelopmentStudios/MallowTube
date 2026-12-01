@@ -383,6 +383,12 @@ function observeShortCard(card) {
   if(!shortsObserver) {
     shortsObserver=new IntersectionObserver(entries=>{
       const visible=entries.filter(e=>e.isIntersecting).sort((a,b)=>b.intersectionRatio-a.intersectionRatio);
+      const active=document.querySelector("#shorts-feed .short-card.is-playing");
+      if(active && entries.some(e=>e.target===active && e.intersectionRatio<0.25)) {
+        const slot=active.querySelector(".short-player-slot");
+        if(slot) slot.innerHTML="";
+        active.classList.remove("is-playing");
+      }
       if(visible.length && visible[0].intersectionRatio>=0.65) activateShort(visible[0].target);
     },{root:document.querySelector("#shorts-feed"),threshold:[0.25,0.5,0.65,0.8]});
   }
@@ -398,7 +404,7 @@ async function loadShorts(reset=true) {
   }
   shortsLoading=true;
   try {
-    const params={part:"snippet",type:"video",order:"date",maxResults:"20",q:"#shorts"};
+    const params={part:"snippet",type:"video",order:"date",maxResults:"1",q:"#shorts"};
     if(shortsPageToken)params.pageToken=shortsPageToken;
     const data=await youtubeRequest("search",params);
     shortsPageToken=data.nextPageToken||"";
@@ -420,7 +426,7 @@ async function loadShorts(reset=true) {
     if(!shortsExhausted) {
       feed.insertAdjacentHTML("beforeend",'<div id="shorts-load-more" class="shorts-loading-more">Loading more Shorts…</div>');
       const sentinel=feed.querySelector("#shorts-load-more");
-      if(!shortsPageObserver)shortsPageObserver=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting))loadShorts(false);},{root:feed,rootMargin:"900px 0px"});
+      if(!shortsPageObserver)shortsPageObserver=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting))loadShorts(false);},{root:feed,rootMargin:"350px 0px"});
       shortsPageObserver.observe(sentinel);
     } else if(!currentShorts.length)feed.innerHTML='<div class="empty-state"><h2>No Shorts found</h2><p>Try again later.</p></div>';
   } catch(error) {
