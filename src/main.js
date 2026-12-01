@@ -76,6 +76,7 @@ function escapeHtml(value = "") {
   return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
 function setView(view) {
+  if (view !== "video" && player.src) { player.src = ""; activeVideo = null; document.querySelector(".player-wrap")?.classList.remove("short-player"); }
   [homeView, searchView, shortsView, videoView, otherView].forEach(section => section.classList.add("hidden"));
   const target = ({home:homeView,search:searchView,shorts:shortsView,video:videoView,other:otherView})[view];
   target?.classList.remove("hidden");
