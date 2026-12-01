@@ -245,6 +245,7 @@ async function syncYouTubeAccount() {
       thumb:item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url || "",
       channelId:item.snippet?.videoOwnerChannelId || "", date:item.snippet?.publishedAt || "", avatar:"", subscribers:""
     })).filter(item => item.id);
+    await loadHome();
     document.querySelector("#other-title").textContent = "Your YouTube library is connected";
     document.querySelector("#other-message").textContent = "Imported " + accountSubscriptions.length + " subscriptions and " + accountLikedVideos.length + " liked videos. YouTube does not expose watch history through its public API; use Google Takeout to import that separately.";
   } catch(error) {
