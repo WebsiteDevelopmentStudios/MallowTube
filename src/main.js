@@ -379,4 +379,22 @@ document.addEventListener("keydown",event=>{
   const current=cards.find(card=>{const r=card.getBoundingClientRect();return r.top>=-20&&r.top<window.innerHeight*0.7;})||cards[0];
   if(current)scrollToNextShort(current);
 });
+async function restoreGoogleSession() {
+  try {
+    const saved = localStorage.getItem("mallowtube-google-profile");
+    if (!saved) return;
+    const token = await invoke("google_get_access_token");
+    if (!token) { localStorage.removeItem("mallowtube-google-profile"); return; }
+    googleProfile = JSON.parse(saved);
+    document.querySelector("#account-name").textContent = googleProfile.name || "Google user";
+    document.querySelector("#account-email").textContent = googleProfile.email || "Signed in";
+    document.querySelector("#account-avatar").innerHTML = googleProfile.picture ? '<img src="' + escapeHtml(googleProfile.picture) + '" alt="Profile picture" referrerpolicy="no-referrer" onerror="this.remove()">' : "G";
+    document.querySelector("#signin-top").innerHTML = googleProfile.picture ? '<img src="' + escapeHtml(googleProfile.picture) + '" alt="Profile" referrerpolicy="no-referrer" onerror="this.remove()">' : "G";
+    document.querySelector("#signin").classList.add("hidden");
+    document.querySelector("#signout").classList.remove("hidden");
+    await syncYouTubeAccount();
+  } catch (error) { console.warn("Could not restore Google session", error); }
+}
+
+restoreGoogleSession();
 loadHome();
