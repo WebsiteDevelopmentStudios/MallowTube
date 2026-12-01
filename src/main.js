@@ -2,19 +2,21 @@ import "./style.css";
 import { invoke } from "@tauri-apps/api/core";
 
 const app = document.querySelector("#app");
-const apiKey = import.meta.env.VITE_YOUTUBE_API_KEY || "";\nconst MALLOW_ICON = new URL("../layout-ui/Mallowtubeicon.png", import.meta.url).href;\nconst HOME_BUTTON = new URL("../layout-ui/Home Button.png", import.meta.url).href;\nconst SHORTS_BUTTON = new URL("../layout-ui/shorts button.png", import.meta.url).href;
+const apiKey = import.meta.env.VITE_YOUTUBE_API_KEY || "";
+const MALLOW_ICON = new URL("../layout-ui/Mallowtubeicon.png", import.meta.url).href;
+const HOME_BUTTON = new URL("../layout-ui/Home Button.png", import.meta.url).href;
+const SHORTS_BUTTON = new URL("../layout-ui/shorts button.png", import.meta.url).href;
 
 app.innerHTML = `
   <aside class="sidebar">
     <div class="brand"><img class="brand-icon" src="${MALLOW_ICON}" alt="MallowTube"><span>YouTube</span></div>
     <nav>
-      <button class="nav-item active" data-view="home"><span>⌂</span> Home</button>
-      <button class="nav-item" data-view="search"><span>⌕</span> Search</button>
-      <button class="nav-item" data-view="subscriptions"><span>▤</span> Subscriptions</button>
-      <button class="nav-item" data-view="shorts"><span>▶</span> Shorts</button>
-      <div class="nav-label">YOU</div>
-      <button class="nav-item" data-view="history"><span>◷</span> History</button>
-      <button class="nav-item" data-view="playlists"><span>▣</span> Playlists</button>
+      <button class="nav-item active" data-view="home"><img src="${HOME_BUTTON}" alt=""> Home</button>
+      <button class="nav-item" data-view="shorts"><img src="${SHORTS_BUTTON}" alt=""> Shorts</button>
+      <div class="nav-divider"></div><div class="nav-label">Subscriptions <span>›</span></div>
+      <button class="nav-item sub-item" data-view="subscriptions">RED_FLAME</button><button class="nav-item sub-item" data-view="subscriptions">4CVIT</button><button class="nav-item sub-item" data-view="subscriptions">7clouds</button><button class="nav-item sub-item" data-view="subscriptions">12th Hour</button>
+      <div class="nav-divider"></div><div class="nav-label">You <span>›</span></div>
+      <button class="nav-item" data-view="history"><span>◷</span> History</button><button class="nav-item" data-view="playlists"><span>▤</span> Playlists</button><button class="nav-item" data-view="playlists"><span>◷</span> Watch later</button><button class="nav-item" data-view="playlists"><span>♡</span> Liked videos</button><button class="nav-item" data-view="playlists"><span>▣</span> Your videos</button><button class="nav-item"><span>↓</span> Downloads</button>
     </nav>
     <div class="sidebar-bottom"><div class="account-avatar" id="account-avatar">G</div><div class="account-copy"><strong id="account-name">Not signed in</strong><small id="account-email">Google account</small></div><button id="signin" class="signin-small">Sign in</button><button id="signout" class="signin-small hidden">Sign out</button></div>
   </aside>
@@ -28,7 +30,11 @@ app.innerHTML = `
       </form>
       <div class="top-actions"><button class="create-button">＋ Create</button><button class="bell-button" aria-label="Notifications">♧</button><button id="signin-top" class="profile-button">G</button></div>
     </header>
-    <section class="content home-content" id="home-view">\n<div class="topic-row"><button>＋ Custom feed</button><button class="selected">All</button><button>Gaming</button><button>Wardogs</button><button>Mods</button><button>Minecraft modding</button><button>Arma Reforger</button><button>Role-playing</button><button>Audio commentaries</button><button>Game engines</button><button>Music</button><button>Grand Theft Auto VI</button><button>Live</button></div>\n<div id="home-feed" class="home-feed"><div class="loading-state">Loading videos for you…</div></div>\n<section class="home-shorts"><h2><img src="${SHORTS_BUTTON}" alt=""> Shorts</h2><div id="home-shorts-feed" class="home-shorts-grid"></div></section>\n</section>
+    <section class="content home-content" id="home-view">
+<div class="topic-row"><button>＋ Custom feed</button><button class="selected">All</button><button>Gaming</button><button>Wardogs</button><button>Mods</button><button>Minecraft modding</button><button>Arma Reforger</button><button>Role-playing</button><button>Audio commentaries</button><button>Game engines</button><button>Music</button><button>Grand Theft Auto VI</button><button>Live</button></div>
+<div id="home-feed" class="home-feed"><div class="loading-state">Loading videos for you…</div></div>
+<section class="home-shorts"><h2><img src="${SHORTS_BUTTON}" alt=""> Shorts</h2><div id="home-shorts-feed" class="home-shorts-grid"></div></section>
+</section>
     <section class="content hidden" id="search-view">
       <div class="search-page-intro"><p class="eyebrow">FIND YOUR NEXT FAVORITE</p><h1>Search YouTube</h1><p>Creators, music, gaming, tutorials and everything in between.</p></div>
       <div id="search-results" class="search-results"><div class="empty-state"><span>⌕</span><h2>What are you looking for?</h2><p>Type something in the search bar above to get started.</p></div></div>
@@ -115,7 +121,18 @@ async function youtubeRequest(endpoint, params) {
   if (!response.ok) throw new Error(data.error?.message || "YouTube request failed");
   return data;
 }
-async function loadHome() {\n const feed=document.querySelector("#home-feed");\n try {\n  const data=await youtubeRequest("videos",{part:"snippet",chart:"mostPopular",regionCode:"US",maxResults:"24"});\n  currentVideos=data.items.map(normalizeVideo); await enrichChannels(currentVideos);\n  feed.innerHTML='<div class="home-video-grid">' + currentVideos.slice(0,12).map(v=>videoCard(v)).join("") + '</div>'; wireCards(feed);\n  const sd=await youtubeRequest("search",{part:"snippet",type:"video",videoDuration:"short",order:"viewCount",maxResults:"6",q:"shorts"});\n  const shorts=(sd.items||[]).map(normalizeVideo); const sf=document.querySelector("#home-shorts-feed");\n  sf.innerHTML=shorts.map((v,i)=>'<button class="home-short-card" data-short-i="' + i + '" data-video-id="' + escapeHtml(v.id) + '"><img src="' + escapeHtml(v.thumb) + '" alt=""><span>' + escapeHtml(v.title) + '</span></button>').join("");\n  sf.querySelectorAll("[data-video-id]").forEach(card=>card.addEventListener("click",()=>{const v=shorts[Number(card.dataset.shortI)];if(v)playVideo(v);}));\n } catch(error) { feed.innerHTML='<div class="empty-state"><h2>Could not load YouTube videos</h2><p>'+escapeHtml(error.message)+'</p></div>'; }\n}async function renderSearch(items, query) {
+async function loadHome() {
+ const feed=document.querySelector("#home-feed");
+ try {
+  const data=await youtubeRequest("videos",{part:"snippet",chart:"mostPopular",regionCode:"US",maxResults:"24"});
+  currentVideos=data.items.map(normalizeVideo); await enrichChannels(currentVideos);
+  feed.innerHTML='<div class="home-video-grid">' + currentVideos.slice(0,12).map(v=>videoCard(v)).join("") + '</div>'; wireCards(feed);
+  const sd=await youtubeRequest("search",{part:"snippet",type:"video",videoDuration:"short",order:"viewCount",maxResults:"6",q:"shorts"});
+  const shorts=(sd.items||[]).map(normalizeVideo); const sf=document.querySelector("#home-shorts-feed");
+  sf.innerHTML=shorts.map((v,i)=>'<button class="home-short-card" data-short-i="' + i + '" data-video-id="' + escapeHtml(v.id) + '"><img src="' + escapeHtml(v.thumb) + '" alt=""><span>' + escapeHtml(v.title) + '</span></button>').join("");
+  sf.querySelectorAll("[data-video-id]").forEach(card=>card.addEventListener("click",()=>{const v=shorts[Number(card.dataset.shortI)];if(v)playVideo(v);}));
+ } catch(error) { feed.innerHTML='<div class="empty-state"><h2>Could not load YouTube videos</h2><p>'+escapeHtml(error.message)+'</p></div>'; }
+}async function renderSearch(items, query) {
   currentVideos = items.map(normalizeVideo);
   await enrichChannels(currentVideos);
   searchResults.innerHTML = `<div class="search-result-heading"><h2>Results for “${escapeHtml(query)}”</h2><span>${items.length} videos</span></div><div class="results-grid">${currentVideos.map(v => videoCard(v)).join("")}</div>`;
