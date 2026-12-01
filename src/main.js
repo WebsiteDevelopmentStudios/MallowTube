@@ -36,7 +36,7 @@ app.innerHTML = `
       <div class="search-page-intro"><p class="eyebrow">FIND YOUR NEXT FAVORITE</p><h1>Search YouTube</h1><p>Creators, music, gaming, tutorials and everything in between.</p></div>
       <div id="search-results" class="search-results"><div class="empty-state"><span>⌕</span><h2>What are you looking for?</h2><p>Type something in the search bar above to get started.</p></div></div>
     </section>
-    <section class="content hidden" id="shorts-view"><div class="search-page-intro"><p class="eyebrow">QUICK WATCH</p><h1>Shorts</h1><p>A vertical quick-watch feed of short YouTube videos.</p></div><div id="shorts-feed" class="shorts-feed"><div class="loading-state">Loading Shorts…</div></div></section>
+    <section class="content hidden" id="shorts-view"><div class="search-page-intro shorts-heading"><div><p class="eyebrow">QUICK WATCH</p><h1>Shorts</h1><p>Scroll through short videos. Use the down arrow or your ↓ key for the next Short.</p></div><button id="shorts-next" class="shorts-next" type="button" aria-label="Next Short">↓</button></div><div id="shorts-feed" class="shorts-feed"><div class="loading-state">Loading Shorts…</div></div></section>
     <section class="content hidden" id="video-view">
       <button id="back-to-results" class="back-button">← Back to videos</button>
       <div class="watch-layout">
@@ -66,6 +66,8 @@ let currentVideos = [];
 let previousView = "home";
 let activeVideo = null;
 let searchTimer = null;
+let accountSubscriptions = [];
+let accountLikedVideos = [];
 
 function escapeHtml(value = "") {
   return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -203,6 +205,31 @@ document.querySelectorAll("[data-view]").forEach(button => button.addEventListen
     setView("other");
   }
 }));
+async function syncYouTubeAccount() {
+  try {
+    const [subs, likes] = await Promise.all([
+      youtubeRequest("subscriptions", {part:"snippet",mine:"true",maxResults:"50",order:"alphabetical"}),
+      youtubeRequest("playlistItems", {part:"snippet,contentDetails",playlistId:"LL",maxResults:"50"})
+    ]);
+    accountSubscriptions = (subs.items || []).map(item => ({
+      id:item.snippet?.resourceId?.channelId,
+      title:item.snippet?.title || "Subscribed channel",
+      avatar:item.snippet?.thumbnails?.default?.url || ""
+    }));
+    accountLikedVideos = (likes.items || []).map(item => ({
+      id:item.contentDetails?.videoId,
+      title:item.snippet?.title || "Liked video",
+      channel:item.snippet?.videoOwnerChannelTitle || item.snippet?.channelTitle || "YouTube creator",
+      thumb:item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url || "",
+      channelId:item.snippet?.videoOwnerChannelId || "", date:item.snippet?.publishedAt || "", avatar:"", subscribers:""
+    })).filter(item => item.id);
+    document.querySelector("#other-title").textContent = "Your YouTube library is connected";
+    document.querySelector("#other-message").textContent = "Imported " + accountSubscriptions.length + " subscriptions and " + accountLikedVideos.length + " liked videos. YouTube does not expose watch history through its public API; use Google Takeout to import that separately.";
+  } catch(error) {
+    document.querySelector("#other-title").textContent = "Your account is connected";
+    document.querySelector("#other-message").textContent = "Google sign-in worked, but YouTube library access could not be loaded: " + error.message;
+  }
+}
 async function signInWithGoogle() {
   const buttons=[document.querySelector("#signin"),document.querySelector("#signin-top")];
   buttons.forEach(button=>{button.disabled=true;button.textContent="Opening Google…";});
@@ -219,7 +246,8 @@ async function signInWithGoogle() {
     document.querySelector("#signout").classList.remove("hidden");
     document.querySelector("#signin-top").textContent="Signed in";
     document.querySelector("#other-title").textContent="You're signed in!";
-    document.querySelector("#other-message").textContent="Google account connected: "+(googleProfile.email || googleProfile.name)+". Your profile is now available in MallowTube.";
+    document.querySelector("#other-message").textContent="Google account connected: "+(googleProfile.email || googleProfile.name)+". Importing your YouTube subscriptions and liked videos…";
+    await syncYouTubeAccount();
   } catch(error) {
     document.querySelector("#other-title").textContent="Google sign-in didn't finish";
     document.querySelector("#other-message").textContent=String(error);
@@ -247,8 +275,35 @@ document.querySelector("#copy-video-link").addEventListener("click", async () =>
   if (activeVideo) await navigator.clipboard.writeText(`https://www.youtube.com/watch?v=${activeVideo.id}`);
 });
 async function loadShorts() {
-  const feed=document.querySelector("#shorts-feed"); feed.innerHTML='<div class="loading-state">Finding short videos…</div>';
-  try { const data=await youtubeRequest("search",{part:"snippet",type:"video",videoDuration:"short",order:"viewCount",maxResults:"30",q:""}); const videos=(data.items||[]).map(normalizeVideo); await enrichChannels(videos); currentVideos=videos; feed.innerHTML=videos.map(v=>'<button class="short-card" data-video-id="'+escapeHtml(v.id)+'"><img src="'+escapeHtml(v.thumb)+'" alt="" loading="lazy"><span class="short-play">▶</span><span class="short-info"><strong>'+escapeHtml(v.title)+'</strong><small>'+escapeHtml(v.channel)+(v.subscribers ? " · "+escapeHtml(v.subscribers)+" subscribers" : "")+'</small></span></button>').join(""); wireCards(feed); }
-  catch(error) { feed.innerHTML='<div class="empty-state"><h2>Couldn\'t load Shorts</h2><p>'+escapeHtml(error.message)+'</p></div>'; }
+  const feed=document.querySelector("#shorts-feed");
+  feed.innerHTML='<div class="loading-state">Finding short videos…</div>';
+  try {
+    const data=await youtubeRequest("search",{part:"snippet",type:"video",videoDuration:"short",order:"viewCount",maxResults:"30",q:"shorts"});
+    const videos=(data.items||[]).map(normalizeVideo);
+    await enrichChannels(videos);
+    currentVideos=videos;
+    feed.innerHTML=videos.map((v,i)=>'<article class="short-card" data-short-index="'+i+'" data-video-id="'+escapeHtml(v.id)+'"><button class="short-open" type="button" aria-label="Play '+escapeHtml(v.title)+'"><img src="'+escapeHtml(v.thumb)+'" alt="" loading="lazy"><span class="short-info"><strong>'+escapeHtml(v.title)+'</strong><small>'+escapeHtml(v.channel)+(v.subscribers ? " · "+escapeHtml(v.subscribers)+" subscribers" : "")+'</small></span></button><button class="short-down" type="button" aria-label="Scroll to next Short">↓</button></article>').join("");
+    feed.querySelectorAll(".short-open").forEach(button=>button.addEventListener("click",()=>{const card=button.closest(".short-card");const video=currentVideos[Number(card.dataset.shortIndex)];if(video)playVideo(video);}));
+    feed.querySelectorAll(".short-down").forEach(button=>button.addEventListener("click",()=>scrollToNextShort(button.closest(".short-card"))));
+  } catch(error) {
+    feed.innerHTML='<div class="empty-state"><h2>Could not load Shorts</h2><p>'+escapeHtml(error.message)+'</p></div>';
+  }
 }
+function scrollToNextShort(card) {
+  const next=card?.nextElementSibling;
+  if(next) next.scrollIntoView({behavior:"smooth",block:"center"});
+  else document.querySelector("#shorts-feed")?.scrollTo({top:0,behavior:"smooth"});
+}
+document.querySelector("#shorts-next").addEventListener("click",()=>{
+  const cards=[...document.querySelectorAll("#shorts-feed .short-card")];
+  const current=cards.find(card=>{const r=card.getBoundingClientRect();return r.top>=0&&r.top<window.innerHeight*0.7;})||cards[0];
+  if(current)scrollToNextShort(current);
+});
+document.addEventListener("keydown",event=>{
+  if(event.key!=="ArrowDown"||shortsView.classList.contains("hidden")||event.target.matches("input,textarea"))return;
+  event.preventDefault();
+  const cards=[...document.querySelectorAll("#shorts-feed .short-card")];
+  const current=cards.find(card=>{const r=card.getBoundingClientRect();return r.top>=-20&&r.top<window.innerHeight*0.7;})||cards[0];
+  if(current)scrollToNextShort(current);
+});
 loadHome();
