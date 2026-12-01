@@ -89,15 +89,15 @@ function normalizeVideo(item) {
   return {id,title:item.snippet?.title || "Untitled video",channel:item.snippet?.channelTitle || "YouTube creator",channelId:item.snippet?.channelId || "",thumb:item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.high?.url || item.snippet?.thumbnails?.default?.url || "",date:item.snippet?.publishedAt || "",avatar:"",subscribers:""};
 }
 function videoCard(video, compact = false) {
-  return `<button class="video-card ${compact ? "compact" : ""}" data-video-id="${escapeHtml(video.id)}">
+  return `<button class="video-card ${compact ? "compact" : ""}" data-video-id="${escapeHtml(video.id)}" data-channel-id="${escapeHtml(video.channelId || "")}" data-channel-name="${escapeHtml(video.channel || "")}">
     <div class="thumbnail"><img src="${escapeHtml(video.thumb)}" alt="" loading="lazy"><span class="play">▶</span><span class="card-duration">▶</span></div>
     <div class="video-meta"><div class="channel-avatar">${video.avatar ? `<img src="${escapeHtml(video.avatar)}" alt="" loading="lazy">` : escapeHtml((video.channel || "Y").slice(0,1).toUpperCase())}</div><div><h3>${escapeHtml(video.title)}</h3><p>${escapeHtml(video.channel)}</p><small>${video.subscribers ? `${escapeHtml(video.subscribers)} subscribers · ` : ""}${video.date ? new Date(video.date).toLocaleDateString() : "YouTube"}</small></div></div>
   </button>`;
 }
 function wireCards(container) {
-  container.querySelectorAll("[data-video-id]").forEach(card => card.addEventListener("click", () => {
-    const video = currentVideos.find(item => item.id === card.dataset.videoId);
-    if (video) playVideo(video);
+  container.querySelectorAll("[data-video-id]").forEach(card => card.addEventListener("click", event => {
+    if (event.target.closest(".video-meta") && card.dataset.channelId) { event.preventDefault(); event.stopPropagation(); loadChannel(card.dataset.channelId, card.dataset.channelName); return; }
+    const video = currentVideos.find(item => item.id === card.dataset.videoId); if (video) playVideo(video);
   }));
 }
 function compactCount(value) { const n=Number(value); if (!Number.isFinite(n)) return ""; if(n>=1e9)return (n/1e9).toFixed(1).replace(/\.0$/,"")+"B"; if(n>=1e6)return (n/1e6).toFixed(1).replace(/\.0$/,"")+"M"; if(n>=1e3)return (n/1e3).toFixed(1).replace(/\.0$/,"")+"K"; return String(n); }
@@ -149,10 +149,11 @@ async function runSearch(query) {
     searchResults.innerHTML = `<div class="empty-state"><span>!</span><h2>Couldn't load results</h2><p>${escapeHtml(error.message)}</p></div>`;
   }
 }
-function playVideo(video) {
+function playVideo(video, options = {}) {
   previousView = !shortsView.classList.contains("hidden") ? "shorts" : (!searchView.classList.contains("hidden") ? "search" : "home");
   activeVideo = video;
-  player.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.id)}?autoplay=1&rel=0`;
+  document.querySelector(".player-wrap")?.classList.toggle("short-player", Boolean(options.isShort));
+  player.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.id)}?autoplay=1&rel=0&vq=hd1080&playsinline=1`;
   document.querySelector("#now-title").textContent = video.title;
   document.querySelector("#now-channel").textContent = video.channel;
   document.querySelector("#open-youtube").href = `https://www.youtube.com/watch?v=${encodeURIComponent(video.id)}`;
@@ -349,7 +350,7 @@ async function loadShorts() {
     await enrichChannels(videos);
     currentVideos=videos;
     feed.innerHTML=videos.map((v,i)=>'<article class="short-card" data-short-index="'+i+'" data-video-id="'+escapeHtml(v.id)+'"><button class="short-open" type="button" aria-label="Play '+escapeHtml(v.title)+'"><img src="'+escapeHtml(v.thumb)+'" alt="" loading="lazy"><span class="short-info"><strong>'+escapeHtml(v.title)+'</strong><small>'+escapeHtml(v.channel)+(v.subscribers ? " · "+escapeHtml(v.subscribers)+" subscribers" : "")+'</small></span></button><button class="short-down" type="button" aria-label="Scroll to next Short">↓</button></article>').join("");
-    feed.querySelectorAll(".short-open").forEach(button=>button.addEventListener("click",()=>{const card=button.closest(".short-card");const video=currentVideos[Number(card.dataset.shortIndex)];if(video)playVideo(video);}));
+    feed.querySelectorAll(".short-open").forEach(button=>button.addEventListener("click",()=>{const card=button.closest(".short-card");const video=currentVideos[Number(card.dataset.shortIndex)];if(video)playVideo(video,{isShort:true});}));
     feed.querySelectorAll(".short-down").forEach(button=>button.addEventListener("click",()=>scrollToNextShort(button.closest(".short-card"))));
   } catch(error) {
     feed.innerHTML='<div class="empty-state"><h2>Could not load Shorts</h2><p>'+escapeHtml(error.message)+'</p></div>';
@@ -360,7 +361,8 @@ function scrollToNextShort(card) {
   if(next) next.scrollIntoView({behavior:"smooth",block:"center"});
   else document.querySelector("#shorts-feed")?.scrollTo({top:0,behavior:"smooth"});
 }
-document.querySelector("#shorts-next").addEventListener("click",()=>{
+document.querySelector("#shorts-next").remove();
+document.querySelector("#shorts-next")?.addEventListener("click",()=>{
   const cards=[...document.querySelectorAll("#shorts-feed .short-card")];
   const current=cards.find(card=>{const r=card.getBoundingClientRect();return r.top>=0&&r.top<window.innerHeight*0.7;})||cards[0];
   if(current)scrollToNextShort(current);
