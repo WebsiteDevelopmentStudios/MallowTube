@@ -29,6 +29,8 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install
+      - name: Generate application icons
+        run: npx tauri icon src-tauri/icons/icon.svg --output src-tauri/icons
       - name: Build Windows app
         run: npm run tauri build
         env:
