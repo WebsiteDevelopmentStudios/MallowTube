@@ -251,7 +251,7 @@ async function signInWithGoogle() {
     avatar.innerHTML=googleProfile.picture ? '<img src="'+escapeHtml(googleProfile.picture)+'" alt="Profile picture">' : "G";
     document.querySelector("#signin").classList.add("hidden");
     document.querySelector("#signout").classList.remove("hidden");
-    document.querySelector("#signin-top").textContent="Signed in";
+    document.querySelector("#signin-top").textContent="●";
     document.querySelector("#other-title").textContent="You're signed in!";
     document.querySelector("#other-message").textContent="Google account connected: "+(googleProfile.email || googleProfile.name)+". Importing your YouTube subscriptions and liked videos…";
     await syncYouTubeAccount();
@@ -278,7 +278,10 @@ document.querySelector("#history-import-file").addEventListener("change",async e
     document.querySelector("#other-message").textContent=error.message;
   }
 });
-for (const id of ["signin","signin-top"]) document.getElementById(id).addEventListener("click", signInWithGoogle);
+document.querySelector("#signin").addEventListener("click", signInWithGoogle);
+document.querySelector("#signin-top").addEventListener("click", () => googleProfile ? loadOwnChannel() : signInWithGoogle());
+document.querySelector("#account-avatar").addEventListener("click", () => googleProfile ? loadOwnChannel() : signInWithGoogle());
+document.querySelector("#account-name").addEventListener("click", () => googleProfile ? loadOwnChannel() : signInWithGoogle());
 document.querySelector("#signout").addEventListener("click", async()=>{
   await invoke("google_sign_out").catch(()=>{});
   googleProfile=null;
@@ -296,6 +299,42 @@ document.querySelector("#copy-video").addEventListener("click", async () => {
 document.querySelector("#copy-video-link").addEventListener("click", async () => {
   if (activeVideo) await navigator.clipboard.writeText(`https://www.youtube.com/watch?v=${activeVideo.id}`);
 });
+async function loadOwnChannel() {
+  try {
+    const data=await youtubeRequest("channels",{part:"snippet,contentDetails,statistics",mine:"true",maxResults:"1"});
+    const channel=data.items?.[0];
+    if(!channel) throw new Error("YouTube did not return a channel for this account.");
+    await loadChannel(channel.id,channel.snippet?.title||googleProfile?.name||"Your channel",channel);
+  } catch(error) {
+    document.querySelector("#other-title").textContent="Couldn't open your channel";
+    document.querySelector("#other-message").textContent=error.message;
+    setView("other");
+  }
+}
+async function loadChannel(channelId,fallbackName="YouTube channel",knownChannel=null) {
+  if(!channelId)return;
+  setView("other"); otherView.innerHTML='<div class="loading-state">Loading channel…</div>';
+  try {
+    const channel=knownChannel||(await youtubeRequest("channels",{part:"snippet,contentDetails,statistics",id:channelId})).items?.[0];
+    if(!channel)throw new Error("This channel could not be found.");
+    const playlist=channel.contentDetails?.relatedPlaylists?.uploads;
+    const result=playlist?await youtubeRequest("playlistItems",{part:"snippet,contentDetails",playlistId:playlist,maxResults:"24"}):{items:[]};
+    const videos=(result.items||[]).map(item=>({id:item.contentDetails?.videoId||item.snippet?.resourceId?.videoId||"",title:item.snippet?.title||"Untitled",channel:channel.snippet?.title||fallbackName,channelId,thumb:item.snippet?.thumbnails?.medium?.url||item.snippet?.thumbnails?.default?.url||"",date:item.snippet?.publishedAt||"",avatar:channel.snippet?.thumbnails?.default?.url||"",subscribers:compactCount(channel.statistics?.subscriberCount)})).filter(v=>v.id);
+    const shortsData=await youtubeRequest("search",{part:"snippet",channelId,type:"video",order:"date",maxResults:"12",q:"#shorts"}).catch(()=>({items:[]}));
+    const shorts=(shortsData.items||[]).map(item=>({id:item.id?.videoId||"",title:item.snippet?.title||"Short",channel:channel.snippet?.title||fallbackName,channelId,thumb:item.snippet?.thumbnails?.medium?.url||"",date:item.snippet?.publishedAt||"",avatar:channel.snippet?.thumbnails?.default?.url||"",subscribers:compactCount(channel.statistics?.subscriberCount)})).filter(v=>v.id);
+    otherView.innerHTML='<section class="channel-page"><header class="channel-banner"><img src="'+escapeHtml(channel.snippet?.thumbnails?.high?.url||channel.snippet?.thumbnails?.default?.url||"")+'" alt=""><div><h1>'+escapeHtml(channel.snippet?.title||fallbackName)+'</h1><p>'+escapeHtml(channel.snippet?.customUrl||"")+' · '+escapeHtml(compactCount(channel.statistics?.subscriberCount))+' subscribers · '+escapeHtml(compactCount(channel.statistics?.videoCount))+' videos</p><p>'+escapeHtml(channel.snippet?.description||"")+'</p></div></header><nav class="channel-tabs"><button class="selected" data-channel-tab="videos">Videos</button><button data-channel-tab="shorts">Shorts</button><button data-channel-tab="posts">Posts</button><button data-channel-tab="about">About</button></nav><div id="channel-content"></div></section>';
+    const content=otherView.querySelector("#channel-content");
+    const renderTab=tab=>{
+      otherView.querySelectorAll("[data-channel-tab]").forEach(b=>b.classList.toggle("selected",b.dataset.channelTab===tab));
+      if(tab==="videos"||tab==="shorts"){const list=tab==="videos"?videos:shorts;content.innerHTML=list.length?'<div class="channel-video-grid">'+list.map(videoCard).join("")+'</div>':'<p class="channel-note">No public '+tab+' were returned by YouTube.</p>';wireCards(content);}
+      else if(tab==="posts")content.innerHTML='<p class="channel-note">Community posts are not exposed by YouTube’s public Data API, so MallowTube cannot import them yet.</p>';
+      else content.innerHTML='<p class="channel-note">'+escapeHtml(channel.snippet?.description||"No channel description.")+'</p>';
+    };
+    otherView.querySelectorAll("[data-channel-tab]").forEach(b=>b.addEventListener("click",()=>renderTab(b.dataset.channelTab)));
+    renderTab("videos");
+  }catch(error){otherView.innerHTML='<div class="empty-state"><h2>Could not load channel</h2><p>'+escapeHtml(error.message)+'</p></div>';}
+}
+
 async function loadShorts() {
   const feed=document.querySelector("#shorts-feed");
   feed.innerHTML='<div class="loading-state">Finding short videos…</div>';
