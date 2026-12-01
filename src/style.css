@@ -129,7 +129,11 @@ body{background:#0f0f0f;color:#f1f1f1;min-width:760px}
 .brand{height:42px;padding:0 12px 12px;gap:7px;font-size:18px;letter-spacing:-.5px;text-shadow:none}
 .brand-icon{width:28px;height:28px;object-fit:contain}
 .brand-mark{display:none}
-.sidebar nav{gap:2px}
+.sidebar nav{gap:2px;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#555 #0f0f0f;padding-right:3px}
+.sidebar nav::-webkit-scrollbar{width:6px}
+.sidebar nav::-webkit-scrollbar-track{background:#0f0f0f}
+.sidebar nav::-webkit-scrollbar-thumb{background:#555;border-radius:8px}
+.sidebar nav::-webkit-scrollbar-thumb:hover{background:#777}
 .nav-item{height:40px;padding:0 12px;border:0;border-radius:10px;color:#f1f1f1;font:500 13px Arial, sans-serif;gap:18px}
 .nav-item span,.nav-item img{width:22px;height:22px;object-fit:contain;color:#f1f1f1;font-size:20px;filter:grayscale(1) brightness(2)}
 .nav-item.active,.nav-item:hover{background:#272727;border:0;box-shadow:none;color:#fff}
