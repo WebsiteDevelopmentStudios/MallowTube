@@ -14,6 +14,10 @@ use std::{
 use url::Url;
 
 const GOOGLE_CLIENT_ID: &str = "122289896698-kepgu79llpk87qukhqd4dsninhcehsm0.apps.googleusercontent.com";
+const GOOGLE_CLIENT_SECRET: &str = match option_env!("GOOGLE_CLIENT_SECRET") {
+    Some(secret) => secret,
+    None => "",
+};
 static ACCESS_TOKEN: OnceLock<Mutex<Option<String>>> = OnceLock::new();
 
 #[derive(Serialize)]
@@ -139,6 +143,7 @@ fn google_sign_in() -> Result<GoogleProfile, String> {
     let token_response = client.post("https://oauth2.googleapis.com/token")
         .form(&[
             ("client_id", GOOGLE_CLIENT_ID),
+            ("client_secret", GOOGLE_CLIENT_SECRET),
             ("code", &code),
             ("code_verifier", &verifier),
             ("grant_type", "authorization_code"),
