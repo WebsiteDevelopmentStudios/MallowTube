@@ -1,4 +1,5 @@
 import "./style.css";
+import { invoke } from "@tauri-apps/api/core";
 
 const app = document.querySelector("#app");
 const apiKey = import.meta.env.VITE_YOUTUBE_API_KEY || "";
@@ -15,7 +16,7 @@ app.innerHTML = `
       <button class="nav-item" data-view="history"><span>◷</span> History</button>
       <button class="nav-item" data-view="playlists"><span>▣</span> Playlists</button>
     </nav>
-    <div class="sidebar-bottom"><div class="account-avatar">G</div><div><strong>Not signed in</strong><small>Google account</small></div><button id="signin" class="signin-small">Sign in</button></div>
+    <div class="sidebar-bottom"><div class="account-avatar" id="account-avatar">G</div><div class="account-copy"><strong id="account-name">Not signed in</strong><small id="account-email">Google account</small></div><button id="signin" class="signin-small">Sign in</button><button id="signout" class="signin-small hidden">Sign out</button></div>
   </aside>
   <main class="main">
     <header class="topbar">
@@ -60,6 +61,7 @@ const searchInput = document.querySelector("#search-input");
 const suggestions = document.querySelector("#search-suggestions");
 const searchResults = document.querySelector("#search-results");
 const player = document.querySelector("#player");
+let googleProfile = null;
 let currentVideos = [];
 let previousView = "home";
 let activeVideo = null;
@@ -107,7 +109,8 @@ async function youtubeRequest(endpoint, params) {
   if (!apiKey) throw new Error("Your YouTube Data API key is not configured in this build.");
   const url = new URL(`https://www.googleapis.com/youtube/v3/${endpoint}`);
   url.search = new URLSearchParams({...params,key:apiKey});
-  const response = await fetch(url);
+  const token = await invoke("google_get_access_token").catch(() => null);
+  const response = await fetch(url, {headers: token ? {Authorization: `Bearer ${token}`} : {}});
   const data = await response.json();
   if (!response.ok) throw new Error(data.error?.message || "YouTube request failed");
   return data;
@@ -200,10 +203,42 @@ document.querySelectorAll("[data-view]").forEach(button => button.addEventListen
     setView("other");
   }
 }));
-for (const id of ["signin","signin-top"]) document.getElementById(id).addEventListener("click", () => {
-  document.querySelector("#other-title").textContent = "Google sign-in setup";
-  document.querySelector("#other-message").textContent = "The account sign-in flow is next. We need a Google OAuth Client ID (Desktop app type) to finish secure browser-based PKCE login. Never share a client secret or your Google password.";
+async function signInWithGoogle() {
+  const buttons=[document.querySelector("#signin"),document.querySelector("#signin-top")];
+  buttons.forEach(button=>{button.disabled=true;button.textContent="Opening Google…";});
+  document.querySelector("#other-title").textContent="Sign in with Google";
+  document.querySelector("#other-message").textContent="Complete sign-in in your browser. MallowTube will return here when Google approves access.";
   setView("other");
+  try {
+    googleProfile=await invoke("google_sign_in");
+    document.querySelector("#account-name").textContent=googleProfile.name || "Google user";
+    document.querySelector("#account-email").textContent=googleProfile.email || "Signed in";
+    const avatar=document.querySelector("#account-avatar");
+    avatar.innerHTML=googleProfile.picture ? '<img src="'+escapeHtml(googleProfile.picture)+'" alt="Profile picture">' : "G";
+    document.querySelector("#signin").classList.add("hidden");
+    document.querySelector("#signout").classList.remove("hidden");
+    document.querySelector("#signin-top").textContent="Signed in";
+    document.querySelector("#other-title").textContent="You're signed in!";
+    document.querySelector("#other-message").textContent="Google account connected: "+(googleProfile.email || googleProfile.name)+". Your profile is now available in MallowTube.";
+  } catch(error) {
+    document.querySelector("#other-title").textContent="Google sign-in didn't finish";
+    document.querySelector("#other-message").textContent=String(error);
+  } finally {
+    buttons.forEach(button=>{button.disabled=false;button.textContent="Sign in";});
+    if(googleProfile) buttons.forEach(button=>button.classList.add("hidden"));
+  }
+}
+for (const id of ["signin","signin-top"]) document.getElementById(id).addEventListener("click", signInWithGoogle);
+document.querySelector("#signout").addEventListener("click", async()=>{
+  await invoke("google_sign_out").catch(()=>{});
+  googleProfile=null;
+  document.querySelector("#account-name").textContent="Not signed in";
+  document.querySelector("#account-email").textContent="Google account";
+  document.querySelector("#account-avatar").textContent="G";
+  document.querySelector("#signin").classList.remove("hidden");
+  document.querySelector("#signout").classList.add("hidden");
+  document.querySelector("#signin-top").classList.remove("hidden");
+  document.querySelector("#signin-top").textContent="Sign in";
 });
 document.querySelector("#copy-video").addEventListener("click", async () => {
   if (activeVideo) await navigator.clipboard.writeText(`https://www.youtube.com/watch?v=${activeVideo.id}`);
