@@ -123,17 +123,28 @@ async function youtubeRequest(endpoint, params) {
   return data;
 }
 async function loadHome() {
- const feed=document.querySelector("#home-feed");
+ const feed=document.querySelector('#home-feed');
  try {
-  const data=await youtubeRequest("videos",{part:"snippet",chart:"mostPopular",regionCode:"US",maxResults:"24"});
-  currentVideos=data.items.map(normalizeVideo); await enrichChannels(currentVideos);
-  feed.innerHTML='<div class="home-video-grid">' + currentVideos.slice(0,12).map(v=>videoCard(v)).join("") + '</div>'; wireCards(feed);
-  const sd=await youtubeRequest("search",{part:"snippet",type:"video",videoDuration:"short",order:"viewCount",maxResults:"6",q:"shorts"});
-  const shorts=(sd.items||[]).map(normalizeVideo); const sf=document.querySelector("#home-shorts-feed");
-  sf.innerHTML=shorts.map((v,i)=>'<button class="home-short-card" data-short-i="' + i + '" data-video-id="' + escapeHtml(v.id) + '"><img src="' + escapeHtml(v.thumb) + '" alt=""><span>' + escapeHtml(v.title) + '</span></button>').join("");
-  sf.querySelectorAll("[data-video-id]").forEach(card=>card.addEventListener("click",()=>{const v=shorts[Number(card.dataset.shortI)];if(v)playVideo(v);}));
+  let items=[];
+  if(accountSubscriptions.length) {
+   const results=await Promise.allSettled(accountSubscriptions.slice(0,10).map(sub=>youtubeRequest('search',{part:'snippet',type:'video',channelId:sub.id,order:'date',maxResults:'4'})));
+   for(const r of results) if(r.status==='fulfilled') items.push(...(r.value.items||[]).map(normalizeVideo));
+  }
+  const seen=new Set(watchedVideoIds);
+  let unique=[...new Map(items.filter(v=>v.id&&!seen.has(v.id)).map(v=>[v.id,v])).values()];
+  if(unique.length<12) {
+   const trending=await youtubeRequest('videos',{part:'snippet',chart:'mostPopular',regionCode:'US',maxResults:'24'});
+   for(const v of (trending.items||[]).map(normalizeVideo)) if(!seen.has(v.id)&&!unique.some(x=>x.id===v.id)) unique.push(v);
+  }
+  currentVideos=unique; await enrichChannels(currentVideos);
+  feed.innerHTML='<h2 class="recommendation-heading">'+(accountSubscriptions.length?'New from your subscriptions':'Recommended for you')+'</h2><div class="home-video-grid">'+currentVideos.slice(0,24).map(v=>videoCard(v)).join('')+'</div>'; wireCards(feed);
+  const sd=await youtubeRequest('search',{part:'snippet',type:'video',videoDuration:'short',order:'viewCount',maxResults:'6',q:'shorts'});
+  const shorts=(sd.items||[]).map(normalizeVideo); const sf=document.querySelector('#home-shorts-feed');
+  sf.innerHTML=shorts.map((v,i)=>'<button class="home-short-card" data-short-i="'+i+'" data-video-id="'+escapeHtml(v.id)+'"><img src="'+escapeHtml(v.thumb)+'" alt="" loading="lazy" referrerpolicy="no-referrer"><span>'+escapeHtml(v.title)+'</span></button>').join('');
+  sf.querySelectorAll('[data-video-id]').forEach(card=>card.addEventListener('click',()=>{const v=shorts[Number(card.dataset.shortI)];if(v)playVideo(v,{isShort:true});}));
  } catch(error) { feed.innerHTML='<div class="empty-state"><h2>Could not load YouTube videos</h2><p>'+escapeHtml(error.message)+'</p></div>'; }
-}async function renderSearch(items, query) {
+}
+async function renderSearch(items, query) {
   currentVideos = items.map(normalizeVideo);
   await enrichChannels(currentVideos);
   searchResults.innerHTML = `<div class="search-result-heading"><h2>Results for “${escapeHtml(query)}”</h2><span>${items.length} videos</span></div><div class="results-grid">${currentVideos.map(v => videoCard(v)).join("")}</div>`;
