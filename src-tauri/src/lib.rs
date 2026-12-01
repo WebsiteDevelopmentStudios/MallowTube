@@ -136,6 +136,7 @@ fn google_sign_in() -> Result<GoogleProfile, String> {
         .append_pair("code_challenge_method", "S256")
         .append_pair("state", &state)
         .append_pair("access_type", "offline")
+        .append_pair("prompt", "consent")
         .append_pair("include_granted_scopes", "true");
 
     open_browser(auth_url.as_str())?;
