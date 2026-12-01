@@ -13,7 +13,7 @@ use std::{
 };
 use url::Url;
 
-const GOOGLE_CLIENT_ID: &str = "122289896698-hif1hadgf6da7c4cf6ceka88re5l8ek9.apps.googleusercontent.com";
+const GOOGLE_CLIENT_ID: &str = "122289896698-kepgu79llpk87qukhqd4dsninhcehsm0.apps.googleusercontent.com";
 static ACCESS_TOKEN: OnceLock<Mutex<Option<String>>> = OnceLock::new();
 
 #[derive(Serialize)]
