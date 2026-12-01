@@ -13,8 +13,7 @@ app.innerHTML = `
     <nav>
       <button class="nav-item active" data-view="home"><img src="${HOME_BUTTON}" alt=""> Home</button>
       <button class="nav-item" data-view="shorts"><img src="${SHORTS_BUTTON}" alt=""> Shorts</button>
-      <div class="nav-divider"></div><div class="nav-label">Subscriptions <span>›</span></div>
-      <button class="nav-item sub-item" data-view="subscriptions">RED_FLAME</button><button class="nav-item sub-item" data-view="subscriptions">4CVIT</button><button class="nav-item sub-item" data-view="subscriptions">7clouds</button><button class="nav-item sub-item" data-view="subscriptions">12th Hour</button>
+      <div class="nav-divider"></div><div class="nav-label">Subscriptions <span>›</span></div><div id="subscription-list"></div>
       <div class="nav-divider"></div><div class="nav-label">You <span>›</span></div>
       <button class="nav-item" data-view="history"><span>◷</span> History</button><button class="nav-item" data-view="playlists"><span>▤</span> Playlists</button><button class="nav-item" data-view="playlists"><span>◷</span> Watch later</button><button class="nav-item" data-view="playlists"><span>♡</span> Liked videos</button><button class="nav-item" data-view="playlists"><span>▣</span> Your videos</button><button class="nav-item"><span>↓</span> Downloads</button>
     </nav>
@@ -214,6 +213,13 @@ async function syncYouTubeAccount() {
       id:item.snippet?.resourceId?.channelId,
       title:item.snippet?.title || "Subscribed channel",
       avatar:item.snippet?.thumbnails?.default?.url || ""
+    }));
+    const subscriptionList = document.querySelector("#subscription-list");
+    subscriptionList.innerHTML = accountSubscriptions.map(sub => `<button class="nav-item sub-item" data-view="subscriptions" title="${escapeHtml(sub.title)}"><img class="subscription-avatar" src="${escapeHtml(sub.avatar)}" alt="">${escapeHtml(sub.title)}</button>`).join("");
+    subscriptionList.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => {
+      document.querySelector("#other-title").textContent = "Your subscriptions";
+      document.querySelector("#other-message").textContent = accountSubscriptions.length ? "Imported " + accountSubscriptions.length + " subscribed channels from your YouTube account." : "No YouTube subscriptions were found on this account.";
+      setView("other");
     }));
     accountLikedVideos = (likes.items || []).map(item => ({
       id:item.contentDetails?.videoId,
