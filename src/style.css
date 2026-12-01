@@ -182,3 +182,7 @@ body{background:#0f0f0f;color:#f1f1f1;min-width:760px}
 .empty-state h2{color:#fff}
 @media(max-width:1400px){.home-video-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.home-shorts-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(max-width:1050px){.sidebar{width:190px}.main{margin-left:190px}.home-video-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.home-shorts-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+#subscription-list{display:flex;flex-direction:column;gap:2px}
+.subscription-avatar{width:22px;height:22px;border-radius:50%;object-fit:cover;flex:none}
+.sub-item{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
